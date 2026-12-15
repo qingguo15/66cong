@@ -11,6 +11,7 @@ type HandFanProps = {
 
 type Vars = CSSProperties & Record<string, string | number>;
 
+/** dense 模式卡片宽度：移动端 34px，桌面端由 CSS 变量 --dense-w 放大 */
 const DENSE_CARD_WIDTH = 34;
 
 export default function HandFan({ cards, selected, disabled = false, onToggle }: HandFanProps) {
@@ -29,9 +30,10 @@ export default function HandFan({ cards, selected, disabled = false, onToggle }:
   return (
     <div className={`hand${dense ? ' dense' : ''}`}>
       {rows.map((row, rowIndex) => {
+        // 用 CSS 变量 --dense-w 参与计算，桌面端放大卡片时仍能按容器宽度均分重叠
         const step =
           row.length > 1
-            ? `calc((100% - ${DENSE_CARD_WIDTH}px) / ${row.length - 1} - ${DENSE_CARD_WIDTH}px)`
+            ? `calc((100% - var(--dense-w, ${DENSE_CARD_WIDTH}px)) / ${row.length - 1} - var(--dense-w, ${DENSE_CARD_WIDTH}px))`
             : '0px';
         const rowVars: Vars = { '--step': step };
         return (

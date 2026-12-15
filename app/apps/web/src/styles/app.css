@@ -4183,3 +4183,396 @@ button,input,textarea {
   margin: var(--space-neg-34) 0;
 }
 }
+
+/* =========================================================
+   桌面端自适应：对局页铺满视口并按视口等比放大
+   - 仅作用于含 .page-game 的手机框，其余页面与移动端布局不变
+   ========================================================= */
+@media (min-width: 900px) {
+  .phone:has(.page-game) {
+    width: 100vw;
+    height: 100vh;
+    border-radius: 0;
+    box-shadow: none;
+    transform: none;
+    margin: 0;
+  }
+
+  .phone:has(.page-game)::after,
+  .phone:has(.page-game) .notch,
+  .phone:has(.page-game) .statusbar {
+    display: none;
+  }
+
+  .phone:has(.page-game) .viewport {
+    top: 0;
+  }
+
+  /* ---- 顶部信息与对手条 ---- */
+  .page-game .g-top {
+    width: 100%;
+    max-width: 1560px;
+    margin: 0 auto;
+    padding: clamp(10px, 1.4vh, 20px) clamp(24px, 3.4vw, 56px) 0;
+  }
+
+  .page-game .g-meta {
+    font-size: clamp(12px, 0.95vw, 16px);
+    gap: clamp(8px, 1vw, 16px);
+  }
+
+  .page-game .g-base {
+    padding: 3px 10px;
+    border-radius: 7px;
+  }
+
+  .page-game .now-playing {
+    max-width: clamp(180px, 20vw, 300px);
+  }
+
+  .page-game .now-playing em {
+    font-size: clamp(11px, 0.85vw, 14px);
+  }
+
+  .page-game .g-opps {
+    max-width: 1560px;
+    margin: clamp(8px, 1.4vh, 18px) auto 0;
+    padding: 0 clamp(12px, 2.2vw, 34px);
+    gap: clamp(8px, 1.2vw, 20px);
+  }
+
+  .page-game .opp-ava {
+    width: clamp(56px, 5vw, 84px) !important;
+    height: clamp(56px, 5vw, 84px) !important;
+    font-size: clamp(20px, 1.8vw, 30px) !important;
+    border-width: 2px;
+  }
+
+  .page-game .opp-name {
+    font-size: clamp(12px, 0.95vw, 16px);
+    margin-top: clamp(5px, 0.7vh, 9px);
+  }
+
+  .page-game .opp-cards {
+    font-size: clamp(11px, 0.85vw, 14px);
+    gap: 6px;
+  }
+
+  .page-game .opp-cards i {
+    width: 7px;
+    height: 12px;
+  }
+
+  .page-game .opp-score {
+    font-size: clamp(11px, 0.9vw, 15px);
+  }
+
+  .page-game .opp-tag,
+  .page-game .opp-pass {
+    font-size: clamp(9px, 0.72vw, 12px);
+    padding: 1px 7px;
+  }
+
+  /* ---- 牌桌与中央牌堆 ---- */
+  .page-game .g-table {
+    margin: clamp(2px, 0.6vh, 10px) clamp(14px, 2vw, 34px) 0;
+  }
+
+  .page-game .g-felt {
+    inset: clamp(6px, 1.2vh, 18px) clamp(10px, 2vw, 40px);
+  }
+
+  .page-game .g-felt::after {
+    font-size: clamp(64px, 7vw, 120px);
+  }
+
+  .page-game .g-turn {
+    top: 9%;
+    font-size: clamp(13px, 1.05vw, 18px);
+    padding: clamp(6px, 0.8vh, 10px) clamp(16px, 1.6vw, 26px);
+    letter-spacing: 1.5px;
+  }
+
+  .page-game .g-marked {
+    top: 22%;
+    font-size: clamp(11px, 0.9vw, 15px);
+    gap: 10px;
+    padding: 6px 16px 6px 6px;
+  }
+
+  .page-game .g-marked-card {
+    width: clamp(28px, 2.4vw, 40px);
+    height: clamp(38px, 3.2vw, 54px);
+  }
+
+  .page-game .g-marked-card .r {
+    font-size: clamp(11px, 0.9vw, 15px);
+  }
+
+  .page-game .g-pile {
+    width: min(48vw, 680px);
+    min-height: clamp(96px, 12vh, 140px);
+    gap: clamp(5px, 0.7vw, 10px);
+  }
+
+  .page-game .g-pile .card {
+    width: clamp(52px, 4.4vw, 78px);
+    height: clamp(74px, 6.3vw, 112px);
+    border-radius: 9px;
+  }
+
+  .page-game .g-pile .card .r {
+    font-size: clamp(18px, 1.5vw, 27px);
+    top: 6px;
+    left: 7px;
+  }
+
+  .page-game .g-pile .card .s {
+    font-size: clamp(14px, 1.15vw, 21px);
+    top: clamp(28px, 2.4vw, 44px);
+  }
+
+  .page-game .g-pile .card .big {
+    font-size: clamp(26px, 2.2vw, 40px);
+  }
+
+  .page-game .pile-cap {
+    font-size: clamp(11px, 0.9vw, 15px);
+  }
+
+  .page-game .g-pile .pile-empty {
+    font-size: clamp(12px, 1vw, 16px);
+  }
+
+  .page-game .g-timer {
+    width: clamp(64px, 5.6vw, 96px);
+    height: clamp(64px, 5.6vw, 96px);
+    font-size: clamp(22px, 1.9vw, 34px);
+    right: clamp(16px, 2.4vw, 40px);
+    bottom: clamp(12px, 2vh, 30px);
+  }
+
+  .page-game .g-timer small {
+    font-size: clamp(10px, 0.8vw, 13px);
+  }
+
+  .page-game .g-deck {
+    width: clamp(44px, 3.6vw, 66px);
+    height: clamp(60px, 4.9vw, 90px);
+    left: clamp(16px, 2.4vw, 40px);
+    bottom: clamp(12px, 2vh, 30px);
+  }
+
+  /* ---- 我的区域与手牌 ---- */
+  .page-game .g-me {
+    height: auto;
+    flex: 0 0 auto;
+  }
+
+  .page-game .g-me-row {
+    padding: clamp(8px, 1.2vh, 16px) clamp(26px, 4vw, 64px) 0;
+    font-size: clamp(12px, 0.9vw, 16px);
+  }
+
+  .page-game .g-me-id em {
+    font-size: clamp(10px, 0.8vw, 14px);
+  }
+
+  .page-game .g-me-score b {
+    font-size: clamp(14px, 1.1vw, 19px);
+  }
+
+  .page-game .hand {
+    height: clamp(148px, 22vh, 236px);
+    padding: 0 clamp(24px, 4vw, 72px);
+    gap: 6px;
+    /* 旋转后的牌角会向上溢出，留出空间避免压住昵称/比分行 */
+    margin-top: 24px;
+  }
+
+  .page-game .hand .card {
+    width: clamp(54px, 4.8vw, 82px);
+    height: clamp(78px, 6.9vw, 118px);
+    border-radius: 9px;
+    margin-left: clamp(-34px, -2.4vw, -22px);
+  }
+
+  .page-game .hand .card .r {
+    font-size: clamp(16px, 1.35vw, 24px);
+    top: 6px;
+    left: 7px;
+  }
+
+  .page-game .hand .card .s {
+    font-size: clamp(12px, 1.05vw, 19px);
+    top: clamp(26px, 2.2vw, 42px);
+    left: 7px;
+  }
+
+  .page-game .hand .card .big {
+    font-size: clamp(24px, 2vw, 36px);
+  }
+
+  .page-game .hand .card.sel {
+    transform: rotate(var(--rot)) translateY(-24px);
+  }
+
+  .page-game .hand.dense {
+    --dense-w: clamp(56px, 4.9vw, 84px);
+    /* 高度由 3 行牌自然撑开，避免压住上方的昵称/比分行 */
+    height: auto;
+    min-height: clamp(240px, 32vh, 340px);
+    padding: 0 clamp(20px, 3.2vw, 56px);
+  }
+
+  .page-game .hand.dense .card {
+    width: var(--dense-w);
+    height: clamp(76px, 6.6vw, 112px);
+    border-radius: 8px;
+    margin-left: var(--step, -20px);
+  }
+
+  .page-game .hand.dense .card.sel {
+    transform: rotate(var(--rot)) translateY(-18px);
+  }
+
+  .page-game .hand.dense .card .r {
+    font-size: clamp(15px, 1.25vw, 22px);
+    top: 5px;
+    left: 6px;
+  }
+
+  .page-game .hand.dense .card .s {
+    font-size: clamp(11px, 0.95vw, 17px);
+    top: clamp(24px, 2vw, 36px);
+    left: 6px;
+  }
+
+  .page-game .hand.dense .card .big {
+    font-size: clamp(20px, 1.7vw, 30px);
+    opacity: 0.1;
+  }
+
+  .page-game .hand-empty {
+    font-size: clamp(13px, 1vw, 16px);
+  }
+
+  .page-game .g-actions {
+    width: 100%;
+    max-width: 980px;
+    margin: 0 auto;
+    padding: clamp(6px, 1vh, 12px) clamp(24px, 4vw, 56px) clamp(14px, 2.4vh, 30px);
+    gap: clamp(10px, 1.4vw, 20px);
+  }
+
+  .page-game .g-actions .btn-primary,
+  .page-game .g-actions .btn-ghost {
+    height: clamp(54px, 6vh, 70px);
+    font-size: clamp(16px, 1.25vw, 21px);
+    border-radius: 14px;
+  }
+
+  .page-game .g-rail {
+    left: clamp(14px, 1.8vw, 30px);
+    top: 34%;
+    gap: clamp(8px, 1vh, 14px);
+  }
+
+  .page-game .rail-btn {
+    width: clamp(44px, 3.6vw, 62px);
+    height: clamp(44px, 3.6vw, 62px);
+    border-radius: 16px;
+  }
+
+  .page-game .rail-btn svg {
+    width: clamp(19px, 1.5vw, 26px);
+    height: clamp(19px, 1.5vw, 26px);
+  }
+
+  .page-game .g-msg {
+    bottom: clamp(320px, 40vh, 470px);
+    padding: 0 clamp(28px, 4vw, 64px);
+  }
+
+  .page-game .bubble {
+    font-size: clamp(12px, 0.95vw, 16px);
+    padding: 8px 15px;
+  }
+
+  /* ---- 结算面板 ---- */
+  .page-game .settle-card {
+    left: 50%;
+    right: auto;
+    width: min(720px, 78vw);
+    padding: clamp(24px, 2.6vw, 40px) clamp(24px, 3vw, 44px) clamp(20px, 2.4vh, 32px);
+    transform: translate(-50%, -46%) scale(0.94);
+  }
+
+  .page-game .settle-card.show {
+    transform: translate(-50%, -50%) scale(1);
+  }
+
+  .page-game .settle-top span {
+    font-size: clamp(12px, 0.95vw, 15px);
+  }
+
+  .page-game .settle-top b {
+    font-size: clamp(46px, 4.4vw, 72px);
+    margin: clamp(8px, 1.4vh, 16px) 0 6px;
+  }
+
+  .page-game .settle-top small {
+    font-size: clamp(11px, 0.85vw, 14px);
+  }
+
+  .page-game .settle-pattern {
+    font-size: clamp(12px, 0.9vw, 15px);
+  }
+
+  .page-game .settle-list {
+    gap: clamp(8px, 1.1vh, 14px);
+    margin: clamp(14px, 2vh, 22px) 0;
+  }
+
+  .page-game .settle-row {
+    font-size: clamp(13px, 1.05vw, 17px);
+    gap: clamp(10px, 1.2vw, 16px);
+  }
+
+  .page-game .settle-row em {
+    font-size: clamp(16px, 1.3vw, 21px);
+  }
+
+  .page-game .settle-row u {
+    width: 96px;
+    font-size: clamp(11px, 0.85vw, 14px);
+  }
+
+  .page-game .settle-ava {
+    width: clamp(34px, 2.8vw, 44px) !important;
+    height: clamp(34px, 2.8vw, 44px) !important;
+    font-size: clamp(13px, 1vw, 17px) !important;
+  }
+
+  .page-game .settle-actions {
+    gap: clamp(10px, 1.2vw, 18px);
+  }
+
+  .page-game .settle-actions > * {
+    height: clamp(46px, 4.4vh, 60px);
+    font-size: clamp(14px, 1.1vw, 18px);
+    border-radius: 13px;
+  }
+
+  /* ---- 弹层不铺满大屏 ---- */
+  .phone:has(.page-game) .sheet {
+    left: 50%;
+    right: auto;
+    width: min(620px, 82vw);
+    transform: translate(-50%, 102%);
+  }
+
+  .phone:has(.page-game) .sheet.show {
+    transform: translate(-50%, 0);
+  }
+}
