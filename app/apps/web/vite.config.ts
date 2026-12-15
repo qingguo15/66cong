@@ -12,7 +12,10 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react()],
     server: {
+      host: '0.0.0.0',
       port: 5173,
+      // 沙箱预览通过外部域名反代访问，默认仅允许 localhost，会返回 403 Blocked request
+      allowedHosts: true,
       proxy: {
         '/api': { target, changeOrigin: true },
         '/socket.io': { target, ws: true, changeOrigin: true },
