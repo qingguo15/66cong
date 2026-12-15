@@ -4576,3 +4576,450 @@ button,input,textarea {
     transform: translate(-50%, 0);
   }
 }
+
+/* =========================================================
+   牌桌可读性：队伍配色、牌权提示、单行紧凑手牌
+   ========================================================= */
+.page-game {
+  --team-a: #e8b75f;
+  --team-a-soft: rgba(232, 183, 95, 0.14);
+  --team-a-line: rgba(232, 183, 95, 0.46);
+  --team-b: #55c6d8;
+  --team-b-soft: rgba(85, 198, 216, 0.14);
+  --team-b-line: rgba(85, 198, 216, 0.46);
+}
+
+.team-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 9px;
+  letter-spacing: 0.3px;
+  color: rgb(var(--rgb-ink) / 0.55);
+}
+
+.team-legend i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.team-legend i.team-a {
+  background: var(--team-a);
+  box-shadow: 0 0 6px var(--team-a-line);
+}
+
+.team-legend i.team-b {
+  background: var(--team-b);
+  box-shadow: 0 0 6px var(--team-b-line);
+}
+
+.team-legend i + i {
+  margin-left: 5px;
+}
+
+/* ---- 对手席：队伍边框 / 头像环 / 名字底色 ---- */
+.opp {
+  --tc: var(--team-a);
+  --tc-soft: var(--team-a-soft);
+  --tc-line: var(--team-a-line);
+  padding: 5px 3px 3px;
+  border-radius: 14px;
+  border: 1px solid transparent;
+  transition: background var(--dur-240), border-color var(--dur-240), transform var(--dur-240);
+}
+
+.opp.team-a {
+  --tc: var(--team-a);
+  --tc-soft: var(--team-a-soft);
+  --tc-line: var(--team-a-line);
+}
+
+.opp.team-b {
+  --tc: var(--team-b);
+  --tc-soft: var(--team-b-soft);
+  --tc-line: var(--team-b-line);
+}
+
+.opp.team-a,
+.opp.team-b {
+  border-color: var(--tc-line);
+  background: linear-gradient(180deg, var(--tc-soft), transparent 72%);
+}
+
+.opp .opp-ava {
+  box-shadow: 0 0 0 2px var(--tc), 0 0 10px -2px var(--tc);
+}
+
+.opp.ai .opp-ava {
+  border-color: var(--tc);
+}
+
+.opp .opp-name {
+  color: var(--tc);
+  background: var(--tc-soft);
+  border-radius: 6px;
+  padding: 1px 4px;
+}
+
+.opp .opp-score {
+  color: var(--tc);
+  opacity: 0.8;
+}
+
+.opp.active {
+  background: linear-gradient(180deg, var(--tc-soft), rgba(0, 0, 0, 0.12));
+  border-color: var(--tc);
+  box-shadow: 0 0 0 1px var(--tc), 0 8px 24px -12px var(--tc);
+  transform: translateY(-2px);
+}
+
+.opp.active .opp-ava {
+  box-shadow: 0 0 0 3px var(--tc), 0 0 20px var(--tc);
+  transform: translateY(-2px) scale(1.04);
+}
+
+.opp.active .opp-name {
+  background: var(--tc);
+  color: #06231a;
+  font-weight: 700;
+}
+
+.opp-turn {
+  position: absolute;
+  left: 50%;
+  top: -14px;
+  transform: translateX(-50%);
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  color: #06231a;
+  background: var(--tc);
+  border-radius: 999px;
+  padding: 1px 7px;
+  white-space: nowrap;
+  box-shadow: 0 2px 10px -2px var(--tc);
+  z-index: 2;
+}
+
+/* ---- 牌权提示 ---- */
+.g-turn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  color: rgb(var(--rgb-ink) / 0.7);
+  border-color: rgb(var(--rgb-white) / 0.12);
+}
+
+.g-turn b {
+  font-weight: 600;
+  letter-spacing: 0.8px;
+}
+
+.g-turn-sub {
+  font-size: 8.5px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.28);
+  color: var(--tc, var(--gold-hi));
+  border: 1px solid var(--tc-line, rgb(var(--rgb-gold) / 0.4));
+}
+
+.g-turn.side-a {
+  --tc: var(--team-a);
+  --tc-line: var(--team-a-line);
+  --tc-soft: var(--team-a-soft);
+}
+
+.g-turn.side-b {
+  --tc: var(--team-b);
+  --tc-line: var(--team-b-line);
+  --tc-soft: var(--team-b-soft);
+}
+
+.g-turn.mate,
+.g-turn.rival {
+  background: linear-gradient(180deg, var(--tc-soft), rgba(0, 0, 0, 0.28));
+  border-color: var(--tc-line);
+  color: var(--tc);
+  box-shadow: 0 0 0 1px var(--tc-line), 0 8px 22px -14px var(--tc);
+}
+
+.g-turn.rival {
+  border-style: dashed;
+}
+
+.g-turn.mine {
+  border-color: var(--team-a);
+  background: var(--team-a-soft);
+  color: var(--team-a);
+  box-shadow: 0 0 0 1px var(--team-a-line), 0 8px 26px -12px var(--team-a);
+}
+
+.g-timer.tone-a {
+  --ring: var(--team-a);
+}
+
+.g-timer.tone-b {
+  --ring: var(--team-b);
+}
+
+.g-timer-who {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 5px);
+  transform: translateX(-50%);
+  font-style: normal;
+  font-family: var(--sans);
+  font-size: 8.5px;
+  font-weight: 500;
+  letter-spacing: 0.3px;
+  color: var(--tc, rgb(var(--rgb-ink) / 0.62));
+  background: rgba(0, 0, 0, 0.4);
+  border: 1px solid rgb(var(--rgb-white) / 0.12);
+  border-radius: 999px;
+  padding: 1px 6px;
+  white-space: nowrap;
+  z-index: 3;
+}
+
+/* ---- 我的席位：队伍色 + 到我了高亮 ---- */
+.g-me {
+  --tc: var(--team-a);
+  --tc-soft: var(--team-a-soft);
+  --tc-line: var(--team-a-line);
+  border-top-color: var(--tc-line);
+}
+
+.g-me.team-b {
+  --tc: var(--team-b);
+  --tc-soft: var(--team-b-soft);
+  --tc-line: var(--team-b-line);
+}
+
+.g-me .g-me-dot {
+  background: var(--tc);
+  box-shadow: 0 0 8px var(--tc);
+}
+
+.g-me .g-me-id {
+  color: var(--tc);
+}
+
+.g-me.my-turn {
+  border-top-color: var(--tc);
+  box-shadow: inset 0 1px 0 var(--tc), 0 -18px 36px -26px var(--tc);
+}
+
+.g-me.my-turn .g-me-id {
+  background: var(--tc-soft);
+  border: 1px solid var(--tc-line);
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+
+.hand-toggle {
+  flex: 0 0 auto;
+  font-size: 9px;
+  letter-spacing: 0.4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--tc-line);
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--tc);
+  cursor: pointer;
+}
+
+.hand-toggle.on {
+  background: var(--tc-soft);
+}
+
+/* ---- 手牌：单行紧凑叠放 ---- */
+.hand.single {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: flex-end;
+  justify-content: flex-start;
+  gap: 0;
+  height: 104px;
+  padding: 18px 14px 8px;
+  margin-top: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scroll-behavior: smooth;
+}
+
+.hand.single .card {
+  width: var(--card-w, 48px);
+  height: 70px;
+  margin-left: -28px;
+  transform: rotate(var(--rot, 0deg)) translateY(0);
+  transform-origin: 50% 100%;
+  border-radius: 7px;
+}
+
+.hand.single .card:first-child {
+  margin-left: 0;
+}
+
+.hand.single .card.sel {
+  transform: rotate(var(--rot, 0deg)) translateY(-13px);
+  box-shadow: 0 0 0 2px var(--team-a), 0 10px 18px -8px rgba(0, 0, 0, 0.7);
+}
+
+.hand.single .card .r {
+  font-size: 12px;
+  top: 4px;
+  left: 5px;
+  line-height: 1;
+}
+
+.hand.single .card .s {
+  font-size: 9px;
+  top: 18px;
+  left: 5px;
+}
+
+.hand.single .card .big {
+  font-size: 19px;
+  opacity: 0.55;
+}
+
+.hand.single.expanded {
+  height: 122px;
+  padding-top: 22px;
+}
+
+.hand.single.expanded .card {
+  width: 56px;
+  height: 84px;
+  margin-left: -8px;
+  border-radius: 8px;
+}
+
+.hand.single.expanded .card .r {
+  font-size: 14px;
+  top: 5px;
+  left: 6px;
+}
+
+.hand.single.expanded .card .s {
+  font-size: 11px;
+  top: 22px;
+  left: 6px;
+}
+
+.hand.single.expanded .card .big {
+  font-size: 24px;
+}
+
+@media (min-width: 900px) {
+  .team-legend {
+    font-size: 11px;
+  }
+
+  .opp {
+    padding: 8px 6px 5px;
+    border-radius: 18px;
+  }
+
+  .opp-turn {
+    top: -16px;
+    font-size: 10px;
+    padding: 2px 9px;
+  }
+
+  .g-turn {
+    gap: 10px;
+    font-size: clamp(13px, 1.05vw, 18px);
+  }
+
+  .g-turn b {
+    letter-spacing: 1.4px;
+  }
+
+  .g-turn-sub {
+    font-size: clamp(10px, 0.8vw, 13px);
+    padding: 2px 9px;
+  }
+
+  .g-timer-who {
+    font-size: clamp(9px, 0.75vw, 12px);
+    padding: 2px 8px;
+  }
+
+  .hand-toggle {
+    font-size: clamp(10px, 0.8vw, 13px);
+    padding: 3px 11px;
+  }
+
+  .page-game .hand.single {
+    --card-w: clamp(56px, 4.8vw, 82px);
+    height: clamp(112px, 14vh, 150px);
+    padding: 22px clamp(24px, 4vw, 72px) 10px;
+    margin-top: 8px;
+  }
+
+  .page-game .hand.single .card {
+    width: var(--card-w);
+    height: clamp(78px, 6.9vw, 110px);
+    margin-left: var(--step, -24px);
+    border-radius: 9px;
+  }
+
+  .page-game .hand.single .card:first-child {
+    margin-left: 0;
+  }
+
+  .page-game .hand.single .card .r {
+    font-size: clamp(12px, 0.95vw, 16px);
+    top: 5px;
+    left: 6px;
+  }
+
+  .page-game .hand.single .card .s {
+    font-size: clamp(9px, 0.7vw, 12px);
+    top: clamp(20px, 1.5vw, 26px);
+    left: 6px;
+  }
+
+  .page-game .hand.single .card .big {
+    font-size: clamp(18px, 1.5vw, 26px);
+  }
+
+  .page-game .hand.single .card.sel {
+    transform: rotate(var(--rot, 0deg)) translateY(-18px);
+    box-shadow: 0 0 0 2px var(--team-a), 0 12px 24px -10px rgba(0, 0, 0, 0.75);
+  }
+
+  .page-game .hand.single.expanded {
+    --card-w: clamp(70px, 5.6vw, 92px);
+    height: clamp(150px, 19vh, 190px);
+    padding-top: 26px;
+  }
+
+  .page-game .hand.single.expanded .card {
+    width: var(--card-w);
+    height: clamp(100px, 7.6vw, 128px);
+    margin-left: -32px;
+  }
+
+  .page-game .hand.single.expanded .card .r {
+    font-size: clamp(16px, 1.3vw, 22px);
+  }
+
+  .page-game .hand.single.expanded .card .s {
+    font-size: clamp(12px, 1vw, 17px);
+    top: clamp(28px, 2.2vw, 38px);
+  }
+
+  .page-game .hand.single.expanded .card .big {
+    font-size: clamp(24px, 2vw, 34px);
+  }
+}

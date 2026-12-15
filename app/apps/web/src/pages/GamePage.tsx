@@ -62,6 +62,7 @@ export default function GamePage() {
   const [takeoverOpen, setTakeoverOpen] = useState(false);
   const [takeoverBusy, setTakeoverBusy] = useState(false);
   const [exitArmed, setExitArmed] = useState(false);
+  const [handExpanded, setHandExpanded] = useState(false);
 
   const seats = useMemo(
     () => toSeatViews(room, snapshot, user?.id ?? null),
@@ -225,15 +226,29 @@ export default function GamePage() {
     })();
   };
 
-  const turnText = deal
+  // 队伍按座位 1/3/5（A 队，金）与 2/4/6（B 队，青）固定分组
+  const myTeam = selfSeatNo !== null ? selfSeatNo % 2 : 0;
+  const isMateSeat = (seatNo: number): boolean =>
+    selfSeatNo !== null && seatNo !== selfSeatNo && seatNo % 2 === myTeam;
+  const isLeading = !round?.leadCombo;
+  const turnTitle = deal
     ? '正在发牌…'
     : isMyTurn
       ? '轮到你出牌'
       : turnSeat !== null
-        ? `${seatName(turnSeat)} 思考中…`
+        ? `轮到 ${seatName(turnSeat)} 出牌`
         : lastPassSeat !== null
           ? `${seatName(lastPassSeat)} 不要`
           : '等待其他玩家';
+  const turnSub = deal
+    ? ''
+    : isMyTurn && turnSeat !== null
+      ? isLeading
+        ? '你领出'
+        : '你跟牌'
+      : turnSeat !== null
+        ? `${isMateSeat(turnSeat) ? '队友' : '对手'}${isLeading ? '领出' : '压牌'}`
+        : '';
 
   return (
     <section className="page page-game">
@@ -243,6 +258,10 @@ export default function GamePage() {
             第 {roundNo} / {plannedRounds} 轮
           </span>
           <span className="g-base">底分 {room?.baseScore ?? snapshot?.room.baseScore ?? 1}</span>
+          <span className="team-legend" aria-label="队伍颜色图例">
+            <i className={myTeam === 0 ? 'team-a' : 'team-b'} />队友
+            <i className={myTeam === 0 ? 'team-b' : 'team-a'} />对手
+          </span>
           <span className={`now-playing${prefs.bgmOn ? '' : ' muted'}`}>
             <i className="eq">
               <b />
@@ -257,7 +276,14 @@ export default function GamePage() {
 
       <div className="g-table">
         <div className="g-felt" />
-        <div className={`g-turn${isMyTurn ? ' mine' : ''}`}>{turnText}</div>
+        <div
+          className={`g-turn${isMyTurn ? ' mine' : ''}${
+            turnSeat !== null ? ` side-${turnSeat % 2 === 0 ? 'a' : 'b'}` : ''
+          }${!isMyTurn && turnSeat !== null ? (isMateSeat(turnSeat) ? ' mate' : ' rival') : ''}`}
+        >
+          <b>{turnTitle}</b>
+          {turnSub ? <span className="g-turn-sub">{turnSub}</span> : null}
+        </div>
 
         {round?.markedCard ? (
           <div className="g-marked">
@@ -285,7 +311,13 @@ export default function GamePage() {
           )}
         </div>
 
-        <TurnTimer deadlineAt={round?.deadlineAt ?? null} totalMs={TURN_TOTAL_MS} muted={!isMyTurn} />
+        <TurnTimer
+          deadlineAt={round?.deadlineAt ?? null}
+          totalMs={TURN_TOTAL_MS}
+          muted={!isMyTurn}
+          label={turnSeat !== null ? `${seatName(turnSeat)} 倒计时` : undefined}
+          tone={turnSeat !== null ? (turnSeat % 2 === 0 ? 'a' : 'b') : undefined}
+        />
         <div className="g-deck" aria-hidden="true">
           <i />
           <i />
@@ -293,21 +325,31 @@ export default function GamePage() {
         </div>
       </div>
 
-      <div className="g-me">
+      <div className={`g-me team-${myTeam === 0 ? 'a' : 'b'}${isMyTurn ? ' my-turn' : ''}`}>
         <div className="g-me-row">
           <div className="g-me-id">
             <span className="g-me-dot" /> {mySeat?.nickname ?? '我'}
-            <em>{selfSeatNo !== null ? `${selfSeatNo + 1} 号位` : '观战中'}</em>
+            <em>{selfSeatNo !== null ? `${selfSeatNo + 1} 号位 · 你` : '观战中'}</em>
           </div>
           <div className="g-me-score">
             本轮 <b>{formatScore(myRoundDelta)}</b> · 总分 <b>{formatScore(myScore)}</b> · 手牌{' '}
             <b>{hand.length}</b>
           </div>
+          {hand.length > 18 && selfSeatNo !== null ? (
+            <button
+              type="button"
+              className={`hand-toggle${handExpanded ? ' on' : ''}`}
+              onClick={() => setHandExpanded((value) => !value)}
+            >
+              {handExpanded ? '收起' : '展开'}
+            </button>
+          ) : null}
         </div>
 
         <HandFan
           cards={hand}
           selected={selected}
+          expanded={handExpanded}
           disabled={!isMyTurn || deal !== null}
           onToggle={(cardId) => {
             if (!isMyTurn) {

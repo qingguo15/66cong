@@ -24,12 +24,14 @@ export default function OpponentStrip({ seats, activeSeat, passedSeats = [] }: O
         return (
           <div
             key={seat.seatNo}
-            className={`opp${isAi ? ' ai' : ''}${activeSeat === seat.seatNo ? ' active' : ''}${
-              passed ? ' passed' : ''
-            }`}
+            className={`opp team-${seat.team === 0 ? 'a' : 'b'}${isAi ? ' ai' : ''}${
+              activeSeat === seat.seatNo ? ' active' : ''
+            }${passed ? ' passed' : ''}`}
+            aria-current={activeSeat === seat.seatNo ? 'true' : undefined}
           >
             <Avatar name={seat.nickname} ai={isAi} size={48} className="opp-ava" />
             {tag ? <span className={`opp-tag${seat.trustee ? ' auto' : ''}`}>{tag}</span> : null}
+            {activeSeat === seat.seatNo ? <span className="opp-turn">出牌中</span> : null}
             {passed ? <span className="opp-pass">已过</span> : null}
             <div className="opp-name">
               {seat.displayNo}号 {seat.nickname}
