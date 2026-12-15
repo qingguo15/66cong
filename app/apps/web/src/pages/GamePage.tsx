@@ -351,7 +351,18 @@ export default function GamePage() {
         <button type="button" className="rail-btn" title="背景音乐" onClick={() => setBgmOpen(true)}>
           <Icon name="music" />
         </button>
-        <button type="button" className="rail-btn" title="记分与历史" onClick={() => navigate('/history')}>
+        <button
+          type="button"
+          className="rail-btn"
+          title="记分与历史"
+          onClick={() => {
+            if (isLocal) {
+              showToast('单机模式暂不保存历史战绩');
+              return;
+            }
+            navigate('/history');
+          }}
+        >
           <Icon name="chart" />
         </button>
         <button type="button" className="rail-btn" title="更多" onClick={() => setMenuOpen(true)}>
@@ -409,6 +420,10 @@ export default function GamePage() {
             className="sheet-item"
             onClick={() => {
               setMenuOpen(false);
+              if (isLocal) {
+                showToast('单机模式暂不保存历史战绩');
+                return;
+              }
               navigate('/history');
             }}
           >
