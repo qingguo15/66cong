@@ -8,6 +8,9 @@ type PlayingCardProps = {
   back?: boolean;
   selected?: boolean;
   disabled?: boolean;
+  /** 角标（折叠手牌的张数/已选数） */
+  badge?: string;
+  badgeOn?: boolean;
   className?: string;
   style?: CSSProperties;
   onClick?: () => void;
@@ -20,6 +23,8 @@ export default function PlayingCard({
   back = false,
   selected = false,
   disabled = false,
+  badge,
+  badgeOn = false,
   className,
   style,
   onClick,
@@ -64,6 +69,7 @@ export default function PlayingCard({
       <span className="r">{rankLabel}</span>
       {suitLabel ? <span className="s">{suitLabel}</span> : null}
       <span className="big">{suitLabel || (decoded?.isJoker ? '王' : '')}</span>
+      {badge ? <span className={`card-badge${badgeOn ? ' on' : ''}`}>{badge}</span> : null}
     </div>
   );
 }

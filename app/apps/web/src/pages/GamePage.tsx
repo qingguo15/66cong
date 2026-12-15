@@ -17,6 +17,7 @@ import { bgmEngine } from '../features/bgm/audio-engine';
 import BgmSheet from '../features/bgm/BgmSheet';
 import DealOverlay from '../features/table/DealOverlay';
 import HandFan from '../features/table/HandFan';
+import { groupHand } from '../features/table/hand-groups';
 import MessageStrip from '../features/table/MessageStrip';
 import OpponentStrip from '../features/table/OpponentStrip';
 import PlayingCard from '../features/table/PlayingCard';
@@ -62,7 +63,7 @@ export default function GamePage() {
   const [takeoverOpen, setTakeoverOpen] = useState(false);
   const [takeoverBusy, setTakeoverBusy] = useState(false);
   const [exitArmed, setExitArmed] = useState(false);
-  const [handExpanded, setHandExpanded] = useState(false);
+  const [openGroup, setOpenGroup] = useState<string | null>(null);
 
   const seats = useMemo(
     () => toSeatViews(room, snapshot, user?.id ?? null),
@@ -74,6 +75,9 @@ export default function GamePage() {
   const mySeat = seats.find((seat) => seat.seatNo === selfSeatNo) ?? null;
   const turnSeat = round?.turnSeat ?? null;
   const isMyTurn = turnSeat !== null && selfSeatNo !== null && turnSeat === selfSeatNo;
+  const handGroups = useMemo(() => groupHand(hand), [hand]);
+  const openGroupCards = handGroups.find((group) => group.key === openGroup)?.cards ?? [];
+  const pickedInGroup = openGroupCards.filter((cardId) => selected.includes(cardId)).length;
   const roundNo = snapshot?.match?.roundNo ?? round?.roundNo ?? 0;
   const aiSeats = seats.filter(
     (seat) => seat.occupantType === 'ai' && !seat.pendingTakeover && !seat.isBench,
@@ -163,6 +167,11 @@ export default function GamePage() {
     showToast(`已选中 ${formatCombo({ rank: first.rank, count: first.count })}`);
   }, [hint, hand, setSelection]);
 
+  // 实际手牌变化（发牌/出牌）后收起已展开的点数分组
+  useEffect(() => {
+    setOpenGroup(null);
+  }, [hand.length]);
+
   useEffect(() => {
     bgmEngine.setDuck(voice.open || roundResult !== null);
   }, [voice.open, roundResult]);
@@ -172,6 +181,23 @@ export default function GamePage() {
     const mine = roundResult.results.find((row) => row.seatNo === selfSeatNo);
     bgmEngine.playSfx((mine?.deltaPoints ?? 0) >= 0 ? 'win' : 'lose');
   }, [roundResult, selfSeatNo, prefs.sfxOn]);
+
+  const guardMyTurn = (): boolean => {
+    if (isMyTurn) return true;
+    showToast('还没轮到你出牌');
+    return false;
+  };
+
+  const selectWholeGroup = (): void => {
+    if (!guardMyTurn()) return;
+    const picked = new Set(selected);
+    openGroupCards.forEach((cardId) => picked.add(cardId));
+    setSelection([...picked]);
+  };
+
+  const clearGroup = (): void => {
+    setSelection(selected.filter((cardId) => !openGroupCards.includes(cardId)));
+  };
 
   const play = (): void => {
     if (!isMyTurn || pending || selected.length === 0) return;
@@ -226,7 +252,7 @@ export default function GamePage() {
     })();
   };
 
-  // 队伍按座位 1/3/5（A 队，金）与 2/4/6（B 队，青）固定分组
+  // 队伍按座位 1/3/5（A 队，金）与 2/4/6（B 队，绿）固定分组
   const myTeam = selfSeatNo !== null ? selfSeatNo % 2 : 0;
   const isMateSeat = (seatNo: number): boolean =>
     selfSeatNo !== null && seatNo !== selfSeatNo && seatNo % 2 === myTeam;
@@ -331,26 +357,39 @@ export default function GamePage() {
             <span className="g-me-dot" /> {mySeat?.nickname ?? '我'}
             <em>{selfSeatNo !== null ? `${selfSeatNo + 1} 号位 · 你` : '观战中'}</em>
           </div>
-          <div className="g-me-score">
-            本轮 <b>{formatScore(myRoundDelta)}</b> · 总分 <b>{formatScore(myScore)}</b> · 手牌{' '}
-            <b>{hand.length}</b>
-          </div>
-          {hand.length > 18 && selfSeatNo !== null ? (
-            <button
-              type="button"
-              className={`hand-toggle${handExpanded ? ' on' : ''}`}
-              onClick={() => setHandExpanded((value) => !value)}
-            >
-              {handExpanded ? '收起' : '展开'}
-            </button>
-          ) : null}
+          {openGroup ? (
+            <div className="g-me-pick">
+              <span>
+                {openGroup} · 已选 <b>{pickedInGroup}</b>/{openGroupCards.length}
+              </span>
+              <button type="button" className="hand-toggle" onClick={selectWholeGroup}>
+                全选
+              </button>
+              <button type="button" className="hand-toggle" onClick={clearGroup}>
+                清空
+              </button>
+              <button
+                type="button"
+                className="hand-toggle on"
+                onClick={() => setOpenGroup(null)}
+              >
+                收起
+              </button>
+            </div>
+          ) : (
+            <div className="g-me-score">
+              本轮 <b>{formatScore(myRoundDelta)}</b> · 总分 <b>{formatScore(myScore)}</b> · 手牌{' '}
+              <b>{hand.length}</b>
+            </div>
+          )}
         </div>
 
         <HandFan
           cards={hand}
           selected={selected}
-          expanded={handExpanded}
+          openGroup={openGroup}
           disabled={!isMyTurn || deal !== null}
+          onOpenGroup={(key) => setOpenGroup(key)}
           onToggle={(cardId) => {
             if (!isMyTurn) {
               showToast('还没轮到你出牌');

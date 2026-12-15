@@ -4584,9 +4584,9 @@ button,input,textarea {
   --team-a: #e8b75f;
   --team-a-soft: rgba(232, 183, 95, 0.14);
   --team-a-line: rgba(232, 183, 95, 0.46);
-  --team-b: #55c6d8;
-  --team-b-soft: rgba(85, 198, 216, 0.14);
-  --team-b-line: rgba(85, 198, 216, 0.46);
+  --team-b: #5ce08c;
+  --team-b-soft: rgba(92, 224, 140, 0.16);
+  --team-b-line: rgba(92, 224, 140, 0.5);
 }
 
 .team-legend {
@@ -4838,6 +4838,26 @@ button,input,textarea {
   background: var(--tc-soft);
 }
 
+/* ---- 分组选牌：组内已选数 + 全选/清空/收起 ---- */
+.g-me-pick {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 9px;
+  letter-spacing: 0.3px;
+  color: var(--tc);
+  white-space: nowrap;
+}
+
+.g-me-pick b {
+  font-weight: 700;
+}
+
+.g-me-pick .hand-toggle {
+  font-size: 9px;
+  padding: 2px 7px;
+}
+
 /* ---- 手牌：单行紧凑叠放 ---- */
 .hand.single {
   display: flex;
@@ -4858,10 +4878,15 @@ button,input,textarea {
 .hand.single .card {
   width: var(--card-w, 48px);
   height: 70px;
-  margin-left: -28px;
+  margin-left: min(0px, var(--step, 0px));
   transform: rotate(var(--rot, 0deg)) translateY(0);
   transform-origin: 50% 100%;
   border-radius: 7px;
+}
+
+/* 展开某一点数逐张选牌时固定重叠步长，整行横向滑动 */
+.hand.single.picking .card {
+  margin-left: -28px;
 }
 
 .hand.single .card:first-child {
@@ -4891,32 +4916,28 @@ button,input,textarea {
   opacity: 0.55;
 }
 
-.hand.single.expanded {
-  height: 122px;
-  padding-top: 22px;
+/* 折叠角标：张数 / 已选数 */
+.hand.single .card-badge {
+  position: absolute;
+  left: 3px;
+  bottom: 3px;
+  z-index: 4;
+  font-family: var(--sans);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0;
+  padding: 2px 4px;
+  border-radius: 5px;
+  color: rgb(var(--rgb-white) / 0.92);
+  background: rgba(6, 22, 15, 0.86);
+  border: 1px solid rgb(var(--rgb-white) / 0.28);
 }
 
-.hand.single.expanded .card {
-  width: 56px;
-  height: 84px;
-  margin-left: -8px;
-  border-radius: 8px;
-}
-
-.hand.single.expanded .card .r {
-  font-size: 14px;
-  top: 5px;
-  left: 6px;
-}
-
-.hand.single.expanded .card .s {
-  font-size: 11px;
-  top: 22px;
-  left: 6px;
-}
-
-.hand.single.expanded .card .big {
-  font-size: 24px;
+.hand.single .card-badge.on {
+  color: rgb(var(--rgb-emerald-02));
+  background: var(--team-a);
+  border-color: var(--team-a);
 }
 
 @media (min-width: 900px) {
@@ -4969,8 +4990,12 @@ button,input,textarea {
   .page-game .hand.single .card {
     width: var(--card-w);
     height: clamp(78px, 6.9vw, 110px);
-    margin-left: var(--step, -24px);
+    margin-left: min(var(--step, 0px), 48px);
     border-radius: 9px;
+  }
+
+  .page-game .hand.single.picking .card {
+    margin-left: -30px;
   }
 
   .page-game .hand.single .card:first-child {
@@ -4998,28 +5023,21 @@ button,input,textarea {
     box-shadow: 0 0 0 2px var(--team-a), 0 12px 24px -10px rgba(0, 0, 0, 0.75);
   }
 
-  .page-game .hand.single.expanded {
-    --card-w: clamp(70px, 5.6vw, 92px);
-    height: clamp(150px, 19vh, 190px);
-    padding-top: 26px;
+  .page-game .hand.single .card-badge {
+    left: 5px;
+    bottom: 5px;
+    font-size: clamp(10px, 0.8vw, 13px);
+    padding: 2px 5px;
+    border-radius: 6px;
   }
 
-  .page-game .hand.single.expanded .card {
-    width: var(--card-w);
-    height: clamp(100px, 7.6vw, 128px);
-    margin-left: -32px;
+  .g-me-pick {
+    font-size: clamp(10px, 0.8vw, 13px);
+    gap: 8px;
   }
 
-  .page-game .hand.single.expanded .card .r {
-    font-size: clamp(16px, 1.3vw, 22px);
-  }
-
-  .page-game .hand.single.expanded .card .s {
-    font-size: clamp(12px, 1vw, 17px);
-    top: clamp(28px, 2.2vw, 38px);
-  }
-
-  .page-game .hand.single.expanded .card .big {
-    font-size: clamp(24px, 2vw, 34px);
+  .g-me-pick .hand-toggle {
+    font-size: clamp(10px, 0.8vw, 13px);
+    padding: 3px 10px;
   }
 }
