@@ -33,6 +33,8 @@ type AuthedSocket = Socket & {
     isGuest?: boolean;
     roomId?: string;
     seatNo?: number | null;
+    /** 握手鉴权是异步的（要查用户）；命令处理必须先等它完成，否则并发首帧会误报 UNAUTHORIZED */
+    authReady?: Promise<void>;
   };
 };
 
@@ -64,7 +66,7 @@ export class GameGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
   }
 
   handleConnection(socket: AuthedSocket): void {
-    void this.authenticate(socket);
+    socket.data.authReady = this.authenticate(socket);
   }
 
   private async authenticate(socket: AuthedSocket): Promise<void> {
@@ -113,6 +115,8 @@ export class GameGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
   }
 
   private async dispatch(socket: AuthedSocket, envelope: unknown): Promise<void> {
+    // 等握手鉴权落定，避免客户端连上就发首帧时读到未初始化的 userId
+    await socket.data.authReady;
     let parsed: { v: number; t: ClientCommandType; id?: string; d: unknown };
     try {
       const raw = envelope as Partial<WsEnvelope>;

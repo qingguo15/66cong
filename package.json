@@ -19,7 +19,8 @@
     "test": "pnpm -r test",
     "db:migrate": "node scripts/db-migrate.mjs",
     "db:seed": "node scripts/db-seed.mjs",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "check:persistence": "node scripts/persistence-check.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",

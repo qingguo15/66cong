@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
+import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { createRuleSet, hasRuleSet } from '@6chong/game-core';
 import type { CreateRoomInput } from '@6chong/protocol';
 import { createId, createRoomCode, MAX_SEATS } from '@6chong/shared';
@@ -8,7 +8,12 @@ import { AppLogger } from '../../infra/logger.service';
 import { PersistenceService } from '../../infra/persistence/persistence.service';
 import { SnapshotService } from '../../infra/snapshot.service';
 import type { Principal } from '../auth/auth.service';
-import { createEmptySeats, RoomActor, type ActorEvent } from './room-actor';
+import {
+  createEmptySeats,
+  RoomActor,
+  type ActorEvent,
+  type RestorePayload,
+} from './room-actor';
 import type { RoomState } from './room.types';
 
 type EventSink = (roomId: string, event: ActorEvent) => void;
@@ -16,9 +21,10 @@ type EventSink = (roomId: string, event: ActorEvent) => void;
 /**
  * RoomManager：房间生命周期与路由（01 文档 §3）。
  * 负责邀请码唯一、规则包选择、用户唯一房间约束，并把事件交给 Gateway 广播。
+ * 启动时从 Redis 快照恢复进行中的房间（进程重启后玩家可直接续上）。
  */
 @Injectable()
-export class RoomManager implements OnModuleDestroy {
+export class RoomManager implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(RoomManager.name);
   private readonly rooms = new Map<string, RoomActor>();
   private readonly codeIndex = new Map<string, string>();
@@ -34,6 +40,87 @@ export class RoomManager implements OnModuleDestroy {
 
   setEventSink(sink: EventSink): void {
     this.eventSink = sink;
+  }
+
+  async onModuleInit(): Promise<void> {
+    await this.restoreRooms();
+  }
+
+  /**
+   * 从快照恢复房间：Redis 里每个 room:{id}:state 都带 seq、座位、比分与当前轮手牌，
+   * 进程重启后重建 Actor（含幂等表与事件缓冲），无需玩家重开房。
+   */
+  private async restoreRooms(): Promise<void> {
+    if (this.snapshots.driver === 'memory') return;
+    let ids: string[];
+    try {
+      ids = await this.snapshots.listRoomIds();
+    } catch (error) {
+      this.logger.warn(`读取房间快照失败，跳过恢复: ${String(error)}`);
+      return;
+    }
+    let restored = 0;
+    for (const roomId of ids) {
+      try {
+        const snapshot = await this.snapshots.loadRoom(roomId);
+        if (!snapshot?.room || snapshot.room.status === 'CLOSED') {
+          await this.snapshots.deleteRoom(roomId);
+          continue;
+        }
+        const state = snapshot.room;
+        if (!hasRuleSet(state.ruleSetId, state.ruleVersion)) {
+          this.logger.warn(`规则包不可用，跳过恢复 room=${roomId} ${state.ruleSetId}@${state.ruleVersion}`);
+          continue;
+        }
+        const events = await this.snapshots.listEvents(roomId);
+        const payload: RestorePayload = {
+          round: snapshot.round,
+          idempotency: snapshot.idempotency ?? [],
+          events,
+        };
+        const actor = this.buildActor(state, this.ruleSetFor(state), payload);
+        this.register(actor);
+        actor.restoreTimers();
+        restored += 1;
+      } catch (error) {
+        this.logger.warn(`恢复房间失败 room=${roomId}: ${String(error)}`);
+      }
+    }
+    if (restored > 0) {
+      this.logger.log(`从 ${this.snapshots.driver} 快照恢复 ${restored} 个房间`);
+    }
+  }
+
+  private ruleSetFor(state: RoomState) {
+    return createRuleSet(state.ruleSetId, state.ruleVersion, {
+      table: { players: state.config.playerCount },
+      turn: { turnTimeoutSec: Math.round(this.config.TURN_TIMEOUT_MS / 1000) },
+    });
+  }
+
+  private buildActor(state: RoomState, ruleSet: ReturnType<typeof createRuleSet>, restore?: RestorePayload): RoomActor {
+    return new RoomActor(
+      state,
+      {
+        config: this.config,
+        persistence: this.persistence,
+        snapshots: this.snapshots,
+        logger: this.appLogger,
+        ruleSet,
+        emit: (roomId, event) => this.eventSink?.(roomId, event),
+      },
+      restore,
+    );
+  }
+
+  private register(actor: RoomActor): void {
+    this.rooms.set(actor.state.id, actor);
+    this.codeIndex.set(actor.state.code, actor.state.id);
+    for (const seat of actor.state.seats) {
+      if (seat.occupantType === 'human' && seat.userId) {
+        this.userRoom.set(seat.userId, actor.state.id);
+      }
+    }
   }
 
   onModuleDestroy(): void {
@@ -94,17 +181,8 @@ export class RoomManager implements OnModuleDestroy {
       createdAt: new Date().toISOString(),
     };
 
-    const actor = new RoomActor(state, {
-      config: this.config,
-      persistence: this.persistence,
-      snapshots: this.snapshots,
-      logger: this.appLogger,
-      ruleSet,
-      emit: (roomId, event) => this.eventSink?.(roomId, event),
-    });
-    this.rooms.set(state.id, actor);
-    this.codeIndex.set(code, state.id);
-    this.userRoom.set(owner.userId, state.id);
+    const actor = this.buildActor(state, ruleSet);
+    this.register(actor);
 
     // 房主坐 0 号位
     await actor.sit(owner, 0);

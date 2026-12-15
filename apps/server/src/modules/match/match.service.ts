@@ -25,15 +25,18 @@ export class MatchService {
   }
 
   private async toSummary(match: MatchRecord): Promise<MatchSummaryDto> {
-    const live = this.manager.findActorByMatch(match.id);
-    if (live) {
+    // 进行中的对局优先用内存 Actor（含最新一手未落库的比分）；
+    // 已结束/已中止的对局一律读库，保证历史查询口径只来自 PostgreSQL。
+    const live =
+      match.status === 'PLAYING' ? this.manager.findActorByMatch(match.id) : null;
+    if (live && live.state.matchStatus === 'PLAYING') {
       const playerCount = live.state.config.playerCount;
       return {
         id: match.id,
         roomId: live.state.id,
         roomCode: live.state.code,
         mode: live.state.config.mode,
-        status: live.state.matchStatus === 'FINISHED' ? 'FINISHED' : 'PLAYING',
+        status: 'PLAYING',
         ruleSetId: live.state.ruleSetId,
         ruleVersion: live.state.ruleVersion,
         plannedRounds: live.state.config.plannedRounds,
@@ -88,8 +91,11 @@ export class MatchService {
   }
 
   async scores(matchId: string): Promise<MatchScoreDto> {
-    const live = this.manager.findActorByMatch(matchId);
-    if (live) {
+    const match = await this.persistence.port.getMatch(matchId);
+    if (!match) fail('ROOM_NOT_FOUND', '对局不存在');
+    const live =
+      match.status === 'PLAYING' ? this.manager.findActorByMatch(matchId) : null;
+    if (live && live.state.matchStatus === 'PLAYING') {
       return {
         roundsPlayed: live.state.rounds.length,
         teams: [0, 1].map((team) => ({

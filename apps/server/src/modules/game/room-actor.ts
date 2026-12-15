@@ -31,7 +31,11 @@ import type {
   RoundRecord,
   RoundResultRecord,
 } from '../../infra/persistence/types';
-import type { SnapshotService } from '../../infra/snapshot.service';
+import type {
+  RoomEventRecord,
+  RoomRuntimeSnapshot,
+  SnapshotService,
+} from '../../infra/snapshot.service';
 import type { Principal } from '../auth/auth.service';
 import { AI_PROFILES, aiProfileById, aiProfileByLevel } from './ai-profiles';
 import type { RoomState, SeatState } from './room.types';
@@ -46,6 +50,13 @@ export type ActorDeps = {
   logger: AppLogger;
   ruleSet: RuleSet;
   emit: EmitFn;
+};
+
+/** 从 Redis 快照恢复 Actor 时带入的运行时状态（见 SnapshotService）。 */
+export type RestorePayload = {
+  round?: RoundState | null;
+  idempotency?: Array<[string, number]>;
+  events?: RoomEventRecord[];
 };
 
 const AI_LINES = ['这把稳了', '别急，慢慢出', '好牌', '再想想', '过'];
@@ -68,11 +79,25 @@ export class RoomActor {
   private trusteeTimers = new Map<string, NodeJS.Timeout>();
   private round: RoundState | null = null;
   private disposed = false;
+  /** DB 写入串行链：保证 rooms → matches → rounds → round_results 的外键顺序 */
+  private dbChain: Promise<unknown> = Promise.resolve();
 
   constructor(
     readonly state: RoomState,
     private readonly deps: ActorDeps,
-  ) {}
+    restored?: RestorePayload,
+  ) {
+    if (restored?.round) this.round = restored.round;
+    if (restored?.idempotency) {
+      for (const [key, ts] of restored.idempotency) this.idempotency.set(key, ts);
+    }
+    if (restored?.events) {
+      // 事件流按 seq 恢复；t 在存储层是 string，回到 Actor 内按协议事件类型使用
+      this.events = [...restored.events]
+        .sort((a, b) => a.seq - b.seq)
+        .slice(-EVENT_BUFFER_LIMIT) as unknown as ActorEvent[];
+    }
+  }
 
   /* ------------------------------ 队列 ------------------------------ */
 
@@ -378,12 +403,16 @@ export class RoomActor {
       this.state.status = 'CLOSED';
       if (this.state.matchId && this.state.matchStatus === 'PLAYING') {
         this.state.matchStatus = 'ABORTED';
-        void this.deps.persistence.port
-          .updateMatch(this.state.matchId, { status: 'ABORTED', endedAt: new Date().toISOString() })
-          .catch(() => undefined);
+        const matchId = this.state.matchId;
+        const endedAt = new Date().toISOString();
+        this.enqueueDb(
+          () => this.deps.persistence.port.updateMatch(matchId, { status: 'ABORTED', endedAt }),
+          'updateMatch(ABORTED)',
+        );
       }
       this.clearTimers();
       this.emit('room.closed', { reason: 'owner_dissolved' });
+      void this.deps.snapshots.deleteRoom(this.state.id).catch(() => undefined);
       void this.persistRoom();
     });
   }
@@ -437,7 +466,7 @@ export class RoomActor {
       dealerSeat: 0,
     });
     this.emit('room.snapshot', null);
-    this.persistMatch().catch(() => undefined);
+    this.persistMatch();
     void this.persistRoom();
     this.startRound();
   }
@@ -490,11 +519,23 @@ export class RoomActor {
       seedCommit: deal.seedCommit,
       markedCard,
     });
+    this.recordEvent('game.round.started', {
+      roundNo,
+      leadSeat,
+      dealerSeat: leadSeat,
+      seedCommit: deal.seedCommit,
+      markedCard,
+    });
     this.emit('game.dealt', {
       hand: [],
       handCounts: deal.hands.map((hand) => hand.length),
       roundNo,
       markedCard,
+    });
+    // 审计事件只记张数，绝不落他人手牌
+    this.recordEvent('game.dealt', {
+      roundNo,
+      handCounts: deal.hands.map((hand) => hand.length),
     });
     this.emitTurn();
     this.emit('room.snapshot', null);
@@ -655,15 +696,21 @@ export class RoomActor {
       winnerTeam,
       scores: this.state.scores.map((totalPoints, seat) => ({ seatNo: seat, team: seat % 2, totalPoints })),
     });
+    this.recordEvent('game.match.ended', { winnerTeam, scores: this.state.scores });
     if (this.state.matchId) {
-      void this.deps.persistence.port
-        .updateMatch(this.state.matchId, {
-          status: 'FINISHED',
-          winnerTeam,
-          seedReveal: this.state.seedHex,
-          endedAt: new Date().toISOString(),
-        })
-        .catch(() => undefined);
+      const matchId = this.state.matchId;
+      const endedAt = new Date().toISOString();
+      const seedReveal = this.state.seedHex;
+      this.enqueueDb(
+        () =>
+          this.deps.persistence.port.updateMatch(matchId, {
+            status: 'FINISHED',
+            winnerTeam,
+            seedReveal,
+            endedAt,
+          }),
+        'updateMatch(FINISHED)',
+      );
     }
   }
 
@@ -716,6 +763,11 @@ export class RoomActor {
             combo: { rank: result.value.combo.rank, count: result.value.combo.count },
             remaining: this.round.hands[seatNo]?.length ?? 0,
           });
+          this.recordEvent('game.played', {
+            seatNo,
+            combo: result.value.combo,
+            auto: 'ai',
+          });
           if (result.value.roundOver) {
             this.settle();
             return;
@@ -731,6 +783,7 @@ export class RoomActor {
       if (passed.ok) {
         this.round = passed.value.state;
         this.emit('game.passed', { seatNo });
+        this.recordEvent('game.passed', { seatNo, auto: 'ai' });
         this.emitTurn();
         this.scheduleTurn();
       }
@@ -741,6 +794,7 @@ export class RoomActor {
     if (!auto) return;
     this.round = auto.state;
     this.emit('game.timeout', { seatNo, autoAction: auto.action });
+    this.recordEvent('game.timeout', { seatNo, autoAction: auto.action });
     if (auto.action === 'play') {
       const combo = auto.state.leadCombo;
       this.emit('game.played', {
@@ -748,8 +802,14 @@ export class RoomActor {
         combo: { rank: combo?.rank ?? '', count: combo?.count ?? 0 },
         remaining: auto.state.hands[seatNo]?.length ?? 0,
       });
+      this.recordEvent('game.played', {
+        seatNo,
+        combo: combo ?? null,
+        auto: 'timeout',
+      });
     } else {
       this.emit('game.passed', { seatNo });
+      this.recordEvent('game.passed', { seatNo, auto: 'timeout' });
     }
     if (auto.state.phase === 'SETTLED') {
       this.settle();
@@ -945,6 +1005,8 @@ export class RoomActor {
     this.events.push(event);
     if (this.events.length > EVENT_BUFFER_LIMIT) this.events.shift();
     this.deps.emit(this.state.id, event);
+    // 事件流 + 快照都是异步旁路：写失败不影响对局，但会打日志便于排查恢复问题
+    void this.appendStream(event);
     void this.saveSnapshot();
   }
 
@@ -964,16 +1026,53 @@ export class RoomActor {
       .catch(() => undefined);
   }
 
+  /** 供 Redis 快照使用的完整运行时状态（含机密手牌），与客户端快照严格分离。 */
+  runtimeSnapshot(): RoomRuntimeSnapshot {
+    return {
+      v: 1,
+      seq: this.state.seq,
+      savedAt: Date.now(),
+      room: this.state,
+      round: this.round,
+      idempotency: [...this.idempotency.entries()],
+    };
+  }
+
   private async saveSnapshot(): Promise<void> {
-    if (!this.state.matchId && this.state.status !== 'WAITING') return;
+    if (this.state.status === 'CLOSED') return;
     try {
-      await this.deps.snapshots.save(
-        this.state.id,
-        { seq: this.state.seq, savedAt: Date.now(), payload: this.snapshot(null) },
-        7200,
-      );
-    } catch {
-      // 快照失败不影响对局
+      await this.deps.snapshots.saveRoom(this.state.id, this.runtimeSnapshot());
+    } catch (error) {
+      this.deps.logger.warn({ roomId: this.state.id, error: String(error) }, 'saveSnapshot failed');
+    }
+  }
+
+  private async appendStream(event: ActorEvent): Promise<void> {
+    try {
+      await this.deps.snapshots.appendEvent(this.state.id, {
+        seq: event.seq,
+        t: event.t,
+        d: event.d,
+      });
+    } catch (error) {
+      this.deps.logger.warn({ roomId: this.state.id, error: String(error) }, 'appendEvent failed');
+    }
+  }
+
+  /**
+   * 重启恢复后重建计时器：进行中的回合重新排超时/AI 决策，轮间休息重新排下一轮。
+   * 超时时间已过时 setTimeout 会立即触发兜底动作，不会卡房。
+   */
+  restoreTimers(): void {
+    if (this.disposed) return;
+    if (this.state.status === 'PLAYING' && this.round && this.round.phase === 'PLAYING') {
+      this.scheduleTurn();
+      return;
+    }
+    if (this.state.status === 'ROUND_END' && this.state.matchId) {
+      this.nextRoundTimer = setTimeout(() => {
+        void this.run(() => this.startRound());
+      }, Math.max(200, this.deps.config.ROUND_INTERVAL_MS));
     }
   }
 
@@ -1012,15 +1111,22 @@ export class RoomActor {
     };
   }
 
-  private async persistRoom(): Promise<void> {
-    try {
-      await this.deps.persistence.port.saveRoom(this.toRoomRecord());
-    } catch (error) {
-      this.deps.logger.warn({ roomId: this.state.id, error: String(error) }, 'saveRoom failed');
-    }
+  /**
+   * 所有 DB 写按调用顺序串成一条链：rooms 行必须先于 matches 行（外键），
+   * rounds 又依赖 matches。链上单条失败只告警，不影响对局与后续写入。
+   */
+  private enqueueDb(task: () => Promise<void>, label: string): void {
+    this.dbChain = this.dbChain.then(task).catch((error: unknown) => {
+      this.deps.logger.warn({ roomId: this.state.id, error: String(error) }, `${label} failed`);
+    });
   }
 
-  private async persistMatch(): Promise<void> {
+  private persistRoom(): void {
+    const record = this.toRoomRecord();
+    this.enqueueDb(() => this.deps.persistence.port.saveRoom(record), 'saveRoom');
+  }
+
+  private persistMatch(): void {
     if (!this.state.matchId) return;
     const record: MatchRecord = {
       id: this.state.matchId,
@@ -1038,15 +1144,15 @@ export class RoomActor {
       startedAt: new Date().toISOString(),
       endedAt: null,
     };
-    try {
+    const room = this.toRoomRecord();
+    this.enqueueDb(async () => {
+      // 先落 rooms，避免 matches_room_id_fkey 冲突（开局前房间写入是异步的）
+      await this.deps.persistence.port.saveRoom(room);
       await this.deps.persistence.port.createMatch(record);
-      await this.persistRoom();
-    } catch (error) {
-      this.deps.logger.warn({ roomId: this.state.id, error: String(error) }, 'createMatch failed');
-    }
+    }, 'createMatch');
   }
 
-  private async persistRound(leadSeat: number): Promise<void> {
+  private persistRound(leadSeat: number): void {
     if (!this.state.matchId || !this.state.roundId || !this.round) return;
     const record: RoundRecord = {
       id: this.state.roundId,
@@ -1061,15 +1167,10 @@ export class RoomActor {
       endedAt: null,
       results: [],
     };
-    try {
-      await this.deps.persistence.port.createRound(record);
-      await this.persistRoom();
-    } catch (error) {
-      this.deps.logger.warn({ roomId: this.state.id, error: String(error) }, 'createRound failed');
-    }
+    this.enqueueDb(() => this.deps.persistence.port.createRound(record), 'createRound');
   }
 
-  private async persistSettle(
+  private persistSettle(
     round: RoundState,
     perSeat: Array<{
       seatNo: number;
@@ -1080,7 +1181,7 @@ export class RoomActor {
       isDazhong: boolean;
       isCaught: boolean;
     }>,
-  ): Promise<void> {
+  ): void {
     if (!this.state.matchId || !this.state.roundId) return;
     const results: RoundResultRecord[] = perSeat.map((row) => {
       const seat = this.state.seats[row.seatNo];
@@ -1106,21 +1207,23 @@ export class RoomActor {
         totalPoints,
         roundsPlayed: round.roundNo,
       }));
-    try {
-      await this.deps.persistence.port.settleRound(
-        this.state.roundId,
-        {
-          status: 'SETTLED',
-          finishOrder: round.finishOrder,
-          seedReveal: round.seedReveal,
-          endedAt: new Date().toISOString(),
-        },
-        results,
-        scores,
-      );
-    } catch (error) {
-      this.deps.logger.warn({ roomId: this.state.id, error: String(error) }, 'settleRound failed');
-    }
+    const roundId = this.state.roundId;
+    const endedAt = new Date().toISOString();
+    this.enqueueDb(
+      () =>
+        this.deps.persistence.port.settleRound(
+          roundId,
+          {
+            status: 'SETTLED',
+            finishOrder: round.finishOrder,
+            seedReveal: round.seedReveal,
+            endedAt,
+          },
+          results,
+          scores,
+        ),
+      'settleRound',
+    );
   }
 }
 

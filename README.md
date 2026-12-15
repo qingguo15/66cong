@@ -14,9 +14,9 @@ packages/
   protocol/          REST / WS 消息类型与 zod 校验
   shared/            常量、ID、Result 等跨端基础
 infra/
-  migrations/        PostgreSQL DDL（按 02 文档）+ 访客身份扩展
-  seeds/             AI 人设种子
-scripts/             db-migrate / db-seed / smoke
+  migrations/        PostgreSQL DDL（按 02 文档）+ 访客身份扩展 + BGM/outbox
+  seeds/             AI 人设、BGM 曲库/曲单种子
+scripts/             db-migrate / db-seed / smoke / persistence-check
 ```
 
 ## 快速开始
@@ -45,7 +45,7 @@ docker compose up -d                 # 本地 PostgreSQL 16 + Redis 7
 export DATABASE_URL=postgres://postgres:postgres@localhost:5432/liuchong
 export REDIS_URL=redis://localhost:6379
 pnpm db:migrate                      # infra/migrations/*.sql，记录在 schema_migrations
-pnpm db:seed                         # AI 人设（可重复执行）
+pnpm db:seed                         # AI 人设 + BGM 曲库/曲单（可重复执行）
 ```
 
 迁移文件：
@@ -53,19 +53,47 @@ pnpm db:seed                         # AI 人设（可重复执行）
 - `001_init.sql`：02 文档 DDL 基线（users/auth_identities/rooms/room_seats/matches/
   rounds/round_results/match_scores/game_events/voice_sessions/asr_utterances/ai_profiles）
 - `002_guest_auth.sql`：访客登录所需扩展（`users.is_guest`、provider 增加 `guest`）
+- `003_bgm_outbox.sql`：02 文档剩余表（bgm_tracks/bgm_presets/outbox）
+
+## 持久化与重启恢复
+
+- **PostgreSQL**：开局写 `rooms`/`matches`，每轮发牌写 `rounds`，每轮结算写
+  `round_results` + `match_scores`（队伍分，队内三座同值），关键事件追加 `game_events`。
+  DB 写按 `rooms → matches → rounds → round_results` 串行成链，外键顺序不会乱；
+  `(match_id, round_no)`、`(round_id, seat_no)`、`(room_id, seq)` 唯一约束保证重复消费不重复累加。
+- **Redis**：`room:{id}:state`（TTL 2h，含 seq/座位/比分/当前轮手牌/幂等表）与
+  `room:{id}:events`（Stream，MAXLEN 2000，供断线补差）。服务启动时 `RoomManager`
+  扫描快照重建 Actor 并重排计时器，进行中的房间无需重开。
+- **查询口径**：进行中（`matches.status=PLAYING`）的对局概览读内存 Actor，保证最新比分；
+  已结束/已中止的对局与轮次明细、回放一律读 PostgreSQL。
+
+```bash
+# 整局打完并核对 PG 落库（对局/轮次/每座结果/累计分/事件 + 查询接口）
+DATABASE_URL=... pnpm check:persistence match
+# 重启恢复：记录现场 → 重启服务 → 校验快照恢复
+pnpm check:persistence restore-before
+# （重启 API 进程）
+pnpm check:persistence restore-after
+```
 
 ## 测试与自测
 
 ```bash
 pnpm lint
 pnpm typecheck
-pnpm build:libs && pnpm test     # game-core 34 项（含 20+ 条规则验收）；server 5 项
+pnpm build:libs && pnpm test     # game-core 34 项；server 8 项（含 PG 集成测试，无 DATABASE_URL 时跳过）
 pnpm build                       # server tsc + web tsc/vite build
 node scripts/smoke.mjs           # 端到端：游客登录 → 单人开局 → WS 快照/出牌幂等 → 重连 → 历史
 ```
 
 `smoke` 需要先启动服务端（`pnpm dev:server` 或 `node apps/server/dist/main.js`），
 默认访问 `http://localhost:3000`，可用 `API_BASE` 覆盖。
+
+带数据库跑 server 单测（含 PostgreSQL 集成用例）：
+
+```bash
+DATABASE_URL=postgres://postgres:postgres@localhost:5432/liuchong pnpm --filter @6chong/server test
+```
 
 ## 规则实现状态（rule_config）
 
@@ -124,29 +152,42 @@ node scripts/smoke.mjs           # 端到端：游客登录 → 单人开局 →
 - **信息隔离**：`PlayerView` 不含他人手牌；Gateway 对 `game.dealt` / `room.snapshot` 按连接座位裁剪。
 - **幂等**：`game.play` / `game.pass` 携带 `cmdId`，每座缓存最近 64 条，重放不产生重复事件。
 - **AI 只读 PlayerView**：决策走 `RuleSet.enumerateMoves`，规则改动自动跟随；断线 20s 进入托管。
+- **状态持久化**：Actor 每次 emit 都写 Redis 运行时快照（含手牌、seq、幂等表）并追加事件流；
+  DB 写走串行链，`rooms → matches → rounds → settled` 顺序固定，重启后从快照恢复继续对局。
 
 ## 已验证 / 未覆盖
 
-已验证（本机，Node 22，内存存储）：
+已验证（本机 Node 22；PostgreSQL 17 + Redis 7；本沙箱无 Docker，用本机服务等价验证）：
 
-- `pnpm lint`、`pnpm typecheck` 通过；
+- `pnpm lint`、`pnpm typecheck`、`pnpm build` 通过；
 - game-core 34 项单测通过（含 AC-R1~R20 核心用例、整局 AI 自对弈、发牌 324/54 与可复算）；
-- server 5 项单测通过（开局校验、快照裁剪、非房主拒绝、幂等、断线/重连）；
-- `scripts/smoke.mjs` 全流程 PASS（单人房自动开局、WS 入房、提示出牌/过牌、重复 cmdId 只生效一次、
-  断线后 `lastSeq` 重连、历史/记分/BGM/AI 接口）；
+- server 8 项单测通过（开局校验、快照裁剪、非房主拒绝、幂等、断线/重连、
+  快照恢复、跨进程幂等、PostgreSQL 落库与历史查询）；
+- `pnpm db:migrate`（001~003）+ `pnpm db:seed`（AI 人设、BGM）在 PostgreSQL 17 执行成功；
+- `scripts/smoke.mjs` 在 `persistence=postgres · snapshots=redis` 下全流程 PASS，
+  `/readyz` 返回 `ok`；
+- `scripts/persistence-check.mjs match`：整局打完后 `matches.status=FINISHED`、
+  `rounds.status=SETTLED`、`round_results=6`、`match_scores=6`、`game_events=254`，
+  概览/记分/轮次/回放/我的历史五个接口均返回库内数据；
+- `scripts/persistence-check.mjs restore-before → 重启服务 → restore-after`：
+  启动日志「从 redis 快照恢复 N 个房间」，重连拿到同一房间快照
+  （seq 由 24 推进到 103、手牌 54→38，期间托管 AI 继续出牌），数据库仍有该对局轮次；
 - 服务端在无 PG/Redis 时可零依赖启动，`/readyz` 返回 degraded；
 - 前端在桌面浏览器实测首页、建房页、牌桌页、记分历史页渲染正常，
   54 张手牌按 3 行折叠显示，对手条与左侧功能栏不再重叠。
 
 未覆盖 / 风险：
 
-- PostgreSQL 与 Redis 路径未在本机实跑（无 Docker）；SQL 与仓储实现已按 DDL 编写，
-  首次接入需执行 `pnpm db:migrate` 并跑一次 smoke 复核；
+- 本沙箱无 Docker，`docker compose up -d` 未实跑（compose 内为 PG16/Redis7 镜像，
+  本次用本机 PostgreSQL 17 + Redis 7 验证同一条迁移/冒烟链路）；
+- 多实例部署未实现：`room:{id}:owner` 实例租约、共享 WS 广播、WS 票据跨实例校验仍缺；
+- 快照按 02 文档应为 MessagePack，当前用 JSON（键与 TTL 一致），体积与序列化成本待压测；
+- 快照每事件全量写入，未做合并/节流，高频出牌下 Redis 写放大会在压测中评估；
 - 语音识别依赖浏览器 `webkitSpeechRecognition`，服务端只做意图解析；无浏览器支持时降级为文字/快捷短语；
 - 前端视觉已按 product-v2 在桌面浏览器对齐，真机安全区（刘海/底部手势条）与小屏适配仍需实机验收；
   BGM 为 WebAudio 程序化生成，无版权曲库；
 - 未接账号实名、支付、防沉迷、管理后台（E3 及以后）；
-- 对局中途退出判负、多实例部署（Redis 共享 Actor/票据）未实现。
+- 对局中途退出判负未实现（当前进托管）。
 
 ## 环境变量
 
