@@ -42,10 +42,12 @@ export type LocalStats = {
   hand: number;
   handCounts: number[];
   leadSeat: number | null;
+  roundLeadSeat: number | null;
   leadCombo: { rank: string; count: number } | null;
+  lastDazhongSeat: number | null;
   actions: number;
   scores: number[];
-  rounds: Array<{ roundNo: number; sum: number; pattern: string | null }>;
+  rounds: Array<{ roundNo: number; finishOrder: number[]; sum: number }>;
   zeroSum: boolean;
   finished: boolean;
 };
@@ -78,6 +80,7 @@ export class LocalEngine {
   private matchStatus = 'PLAYING';
   private roundNo = 0;
   private round: RoundState | null = null;
+  private roundLeadSeat: number | null = null;
   private lastDazhongSeat: number | null = null;
   private scores = Array.from({ length: PLAYER_COUNT }, () => 0);
   private rounds: Array<{
@@ -179,13 +182,15 @@ export class LocalEngine {
       hand: this.round?.hands[0]?.length ?? 0,
       handCounts: this.round?.hands.map((hand) => hand.length) ?? [],
       leadSeat: this.round?.leadSeat ?? null,
+      roundLeadSeat: this.roundLeadSeat,
       leadCombo: this.round?.leadCombo ?? null,
+      lastDazhongSeat: this.lastDazhongSeat,
       actions: this.actions,
       scores: [...this.scores],
       rounds: this.rounds.map((row) => ({
         roundNo: row.roundNo,
+        finishOrder: [...row.finishOrder],
         sum: row.results.reduce((sum, item) => sum + item.deltaPoints, 0),
-        pattern: null,
       })),
       zeroSum: this.rounds.every(
         (row) => row.results.reduce((sum, item) => sum + item.deltaPoints, 0) === 0,
@@ -220,6 +225,7 @@ export class LocalEngine {
       lastDazhongSeat: this.lastDazhongSeat,
     });
     this.roundNo = roundNo;
+    this.roundLeadSeat = leadSeat;
     this.status = 'PLAYING';
     this.round = createRound({
       roundNo,

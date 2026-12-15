@@ -128,7 +128,7 @@ export default function SummaryPage() {
           ) : null}
         </div>
 
-        <p className="fine-print">名次与分数均为服务端下发的队伍分，队内三座同值，未按座位求和</p>
+        <p className="fine-print">名次与分数均为规则引擎结算的队伍分，队内三座同值，未按座位求和</p>
 
         <div className="summary-actions">
           <button type="button" className="btn-primary btn-block" onClick={again}>
