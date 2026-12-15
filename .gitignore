@@ -1,0 +1,14 @@
+node_modules
+dist
+build
+coverage
+.cache
+*.tsbuildinfo
+.env
+.env.local
+.env.*.local
+*.log
+.DS_Store
+.vite
+playwright-report
+test-results

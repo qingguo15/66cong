@@ -1,0 +1,33 @@
+import { useCountdown } from '../../shared/hooks/use-countdown';
+
+type TurnTimerProps = { deadlineAt: number | null; totalMs?: number; muted?: boolean };
+
+const RADIUS = 26;
+const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
+
+export default function TurnTimer({ deadlineAt, totalMs = 25_000, muted = false }: TurnTimerProps) {
+  const { seconds, ratio, urgent, running } = useCountdown(deadlineAt, totalMs);
+
+  return (
+    <div
+      className={`g-timer ring${urgent && running ? ' hurry' : ''}${muted ? ' muted' : ''}`}
+      aria-label={`回合倒计时 ${running ? seconds : 0} 秒`}
+    >
+      <svg viewBox="0 0 60 60" aria-hidden="true">
+        <circle className="ring-bg" cx="30" cy="30" r={RADIUS} />
+        <circle
+          className="ring-fg"
+          cx="30"
+          cy="30"
+          r={RADIUS}
+          strokeDasharray={CIRCUMFERENCE}
+          strokeDashoffset={CIRCUMFERENCE * (1 - ratio)}
+        />
+      </svg>
+      <span>
+        {running ? seconds : '—'}
+        <small>s</small>
+      </span>
+    </div>
+  );
+}
