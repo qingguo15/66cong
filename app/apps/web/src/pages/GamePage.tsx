@@ -7,7 +7,9 @@ import { useGameStore } from '../shared/store/game-store';
 import { useRoomStore } from '../shared/store/room-store';
 import { showToast, useUiStore } from '../shared/store/ui-store';
 import { getRealtimeClient } from '../shared/ws/realtime-client';
-import { useRoomSession } from '../shared/ws/use-room-session';
+import { applyServerEvent, useRoomSession } from '../shared/ws/use-room-session';
+import { LOCAL_ROOM_CODE } from '../shared/env';
+import { useLocalSession } from '../features/local/local-session';
 import Icon from '../shared/ui/Icon';
 import Sheet from '../shared/ui/Sheet';
 import { formatScore } from '../shared/ui/format';
@@ -29,7 +31,9 @@ const TURN_TOTAL_MS = 25_000;
 export default function GamePage() {
   const { code = '' } = useParams();
   const navigate = useNavigate();
+  const isLocal = code === LOCAL_ROOM_CODE;
   useRoomSession(code);
+  useLocalSession(isLocal, applyServerEvent);
 
   const room = useRoomStore((state) => state.room);
   const snapshot = useRoomStore((state) => state.snapshot);
@@ -130,12 +134,14 @@ export default function GamePage() {
   });
 
   useEffect(() => {
+    // 单机房间没有 REST 房间页，首帧快照未就绪时不做跳转
+    if (isLocal) return;
     if (status === 'WAITING' || status === 'READY') {
       navigate(`/room/${code}`, { replace: true });
     } else if (status === 'MATCH_END' && !matchEnded) {
       navigate(`/room/${code}`, { replace: true });
     }
-  }, [status, code, navigate, matchEnded]);
+  }, [status, code, navigate, matchEnded, isLocal]);
 
   useEffect(() => {
     if (matchEnded) navigate(`/summary/${code}`);
@@ -205,10 +211,12 @@ export default function GamePage() {
 
   const exitRoom = (): void => {
     void (async () => {
-      try {
-        await api.leaveRoom(code);
-      } catch (error) {
-        showToast(apiErrorMessage(error), 'error');
+      if (!isLocal) {
+        try {
+          await api.leaveRoom(code);
+        } catch (error) {
+          showToast(apiErrorMessage(error), 'error');
+        }
       }
       getRealtimeClient().leaveRoom();
       useGameStore.getState().reset();

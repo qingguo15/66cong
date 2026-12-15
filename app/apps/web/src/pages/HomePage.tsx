@@ -2,8 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { MatchSummaryDto } from '@6chong/protocol';
 import { api, apiErrorMessage } from '../shared/api/client';
+import { LOCAL_ROOM_CODE, OFFLINE_MODE } from '../shared/env';
 import { useAuthStore } from '../shared/store/auth-store';
-import { useUiStore, showToast } from '../shared/store/ui-store';
+import { showToast } from '../shared/store/ui-store';
 import Icon from '../shared/ui/Icon';
 import { formatDateTime, formatScore } from '../shared/ui/format';
 
@@ -34,7 +35,6 @@ function computeStats(matches: MatchSummaryDto[], nickname: string | null): Stat
 export default function HomePage() {
   const navigate = useNavigate();
   const user = useAuthStore((state) => state.user);
-  const prefs = useUiStore((state) => state.prefs);
   const [joinCode, setJoinCode] = useState('');
   const [busy, setBusy] = useState<'solo' | 'join' | null>(null);
   const [recent, setRecent] = useState<MatchSummaryDto[]>([]);
@@ -52,52 +52,13 @@ export default function HomePage() {
   }, []);
 
   useEffect(() => {
-    if (!user) return;
+    if (OFFLINE_MODE || !user) return;
     void loadRecent();
   }, [user, loadRecent]);
 
-  const startSolo = async (): Promise<void> => {
-    if (busy) return;
-    setBusy('solo');
-    try {
-      const me = await useAuthStore.getState().ensureUser();
-      if (!me) throw new Error('游客身份创建失败');
-      let room = await api.createRoom({
-        mode: 'solo',
-        playerCount: 6,
-        plannedRounds: 8,
-        baseScore: 1,
-        aiFill: true,
-        allowVoice: true,
-        aiLevel: 'skilled',
-        bgmPresetId: prefs.bgmTrackId,
-      });
-
-      if (!room.seats.some((seat) => seat.userId === me.id)) {
-        const target = room.seats.find(
-          (seat) => seat.occupantType === 'empty' && seat.seatNo < room.playerCount,
-        );
-        if (target) room = await api.sit(room.code, target.seatNo);
-      }
-
-      for (const seat of [...room.seats]) {
-        if (seat.seatNo >= room.playerCount) continue;
-        if (seat.occupantType === 'empty') {
-          room = await api.aiSeat(room.code, seat.seatNo, 'fill');
-        }
-      }
-
-      try {
-        await api.startGame(room.code);
-      } catch (error) {
-        showToast(apiErrorMessage(error), 'error');
-      }
-      navigate(`/room/${room.code}`);
-    } catch (error) {
-      showToast(apiErrorMessage(error), 'error');
-    } finally {
-      setBusy(null);
-    }
+  /** 单机模式：规则引擎、AI、结算全部在浏览器本地运行，不请求后端 */
+  const startSolo = (): void => {
+    navigate(`/game/${LOCAL_ROOM_CODE}`);
   };
 
   const joinRoom = async (): Promise<void> => {
@@ -129,14 +90,14 @@ export default function HomePage() {
           <div className="brand-sub">AI 陪打 · 好友房 · 多轮记分</div>
         </div>
 
-        <button type="button" className="mode-card" onClick={() => void startSolo()} disabled={busy === 'solo'}>
+        <button type="button" className="mode-card" onClick={startSolo}>
           <div className="mc-glow" />
           <div className="mc-top">
             <span className="tag tag-gold">无需等人</span>
-            <span className="tag">AI 替代真人</span>
+            <span className="tag">本地运行 · 无需联网</span>
           </div>
-          <h2>立即开局</h2>
-          <p>{busy === 'solo' ? '正在创建房间并准备发牌…' : '1 个真人 + 5 个 AI，随时暂停'}</p>
+          <h2>单机开局</h2>
+          <p>1 个真人 + 5 个 AI，规则与结算全在手机本地运行</p>
           <div className="mc-foot">
             <div className="mini-avatars">
               <i className="me">我</i>
@@ -152,6 +113,8 @@ export default function HomePage() {
           </div>
         </button>
 
+        {!OFFLINE_MODE ? (
+        <>
         <button type="button" className="mode-card multi" onClick={() => navigate('/create')}>
           <div className="mc-top">
             <span className="tag tag-green">6 人局</span>
@@ -187,7 +150,11 @@ export default function HomePage() {
             {busy === 'join' ? '加入中' : '加入'}
           </button>
         </div>
+        </>
+        ) : null}
 
+        {!OFFLINE_MODE ? (
+        <>
         <div className="stat-card">
           <div className="stat-item">
             <b>{stats.games}</b>
@@ -253,12 +220,12 @@ export default function HomePage() {
             </div>
           ) : null}
         </div>
+        </>
+        ) : null}
 
         <div className="home-tip">
           <Icon name="info" />
-          <span>
-            本页规则占位待确认：牌型、压制与算分均由服务端规则包裁决，前端只展示服务端下发的组合与队伍分。
-          </span>
+          <span>牌型、压制与算分由 game-core 规则包统一裁决，单机模式在本地运行。</span>
         </div>
       </div>
     </section>

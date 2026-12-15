@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import type { ServerEventPayloads } from '@6chong/protocol';
 import { describeError } from '../api/errors';
+import { LOCAL_ROOM_CODE } from '../env';
 import { useAuthStore } from '../store/auth-store';
 import { useGameStore } from '../store/game-store';
 import { useRoomStore } from '../store/room-store';
@@ -230,15 +231,18 @@ export function useRoomSession(code: string | undefined): void {
   const connection = useRoomStore((state) => state.connection);
   const error = useRoomStore((state) => state.error);
   const userId = useAuthStore((state) => state.user?.id ?? null);
+  const isLocal = code === LOCAL_ROOM_CODE;
 
   useEffect(() => {
+    // 单机房间完全本地运行，不请求 REST / WS
+    if (isLocal) return;
     // 邀请链接直达时游客身份可能还在初始化，等鉴权完成再拉房间，避免首屏 401
     if (!code || !userId) return;
     void loadByCode(code);
-  }, [code, userId, loadByCode]);
+  }, [code, userId, loadByCode, isLocal]);
 
   useEffect(() => {
-    if (!roomId) return;
+    if (isLocal || !roomId) return;
     const client = getRealtimeClient();
     const offEvent = client.onEvent(({ t, d }) => {
       try {
@@ -255,15 +259,15 @@ export function useRoomSession(code: string | undefined): void {
       offEvent();
       offStatus();
     };
-  }, [roomId]);
+  }, [roomId, isLocal]);
 
   useEffect(() => {
-    if (connection === 'open') return;
+    if (isLocal || connection === 'open') return;
     const timer = window.setInterval(() => {
       void useRoomStore.getState().refresh();
     }, 3000);
     return () => window.clearInterval(timer);
-  }, [connection]);
+  }, [connection, isLocal]);
 
   useEffect(() => {
     if (!error) return;

@@ -38,6 +38,13 @@ function asEnvelope(payload: unknown): WsEnvelope<unknown> | null {
   return null;
 }
 
+/** 单机模式命令入口：非空时 send/emit 不再走 socket，直接交给本地引擎 */
+let localCommandHandler: ((t: string, d: unknown) => boolean) | null = null;
+
+export function setLocalCommandHandler(handler: ((t: string, d: unknown) => boolean) | null): void {
+  localCommandHandler = handler;
+}
+
 class RealtimeClient {
   private socket: Socket | null = null;
   private roomId: string | null = null;
@@ -71,6 +78,11 @@ class RealtimeClient {
 
   /** 连接并进入房间；重复调用（同一房间）只做一次 room.join，便于路由切换复用连接 */
   connect(roomId: string): void {
+    if (localCommandHandler) {
+      this.roomId = roomId;
+      this.setStatus('open');
+      return;
+    }
     if (this.roomId === roomId && this.socket) {
       if (this.socket.connected) this.joinRoom();
       return;
@@ -189,6 +201,7 @@ class RealtimeClient {
   }
 
   emit(t: string, d: unknown): boolean {
+    if (localCommandHandler) return localCommandHandler(t, d);
     const socket = this.socket;
     if (!socket || !socket.connected) return false;
     this.cmdSeq += 1;
@@ -205,6 +218,11 @@ class RealtimeClient {
 
   /** 离开房间（不立即断开，便于回到大厅后复用连接） */
   leaveRoom(): void {
+    if (localCommandHandler) {
+      this.roomId = null;
+      this.seq = 0;
+      return;
+    }
     if (!this.roomId) return;
     this.emit('room.leave', {});
     this.roomId = null;

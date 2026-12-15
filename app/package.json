@@ -23,6 +23,7 @@
     "check:persistence": "node scripts/persistence-check.mjs"
   },
   "devDependencies": {
+    "@capacitor/cli": "^7.6.11",
     "@eslint/js": "^9.17.0",
     "concurrently": "^9.1.2",
     "eslint": "^9.17.0",
@@ -33,6 +34,12 @@
     "typescript-eslint": "^8.19.0"
   },
   "pnpm": {
-    "onlyBuiltDependencies": ["esbuild"]
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.6.11",
+    "@capacitor/core": "^7.6.11"
   }
 }

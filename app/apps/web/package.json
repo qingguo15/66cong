@@ -11,6 +11,7 @@
     "test": "echo web-no-tests"
   },
   "dependencies": {
+    "@6chong/game-core": "workspace:*",
     "@6chong/protocol": "workspace:*",
     "@6chong/shared": "workspace:*",
     "framer-motion": "^11.15.0",

@@ -14,3 +14,10 @@ ReactDOM.createRoot(rootEl).render(
     <RouterProvider router={router} />
   </React.StrictMode>,
 );
+
+// 离线包 / PWA 兜底：注册 Service Worker，首次加载后断网也能启动
+if (import.meta.env.PROD && import.meta.env.VITE_OFFLINE === '1' && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => undefined);
+  });
+}

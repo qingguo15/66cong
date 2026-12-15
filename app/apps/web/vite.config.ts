@@ -31,9 +31,16 @@ export default defineConfig(({ mode }) => {
         '/socket.io': { target, ws: true, changeOrigin: true },
       },
     },
+    // game-core 是 workspace 链接的 CJS 包，不在 node_modules 下，需显式纳入 commonjs 转换
+    optimizeDeps: {
+      include: ['@6chong/game-core'],
+    },
     build: {
       outDir: 'dist',
       sourcemap: false,
+      commonjsOptions: {
+        include: [/node_modules/, /packages\/game-core/],
+      },
     },
   };
 });

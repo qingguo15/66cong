@@ -6,6 +6,7 @@ import { useGameStore } from '../shared/store/game-store';
 import { useRoomStore } from '../shared/store/room-store';
 import { showToast } from '../shared/store/ui-store';
 import { useRoomSession } from '../shared/ws/use-room-session';
+import { LOCAL_ROOM_CODE } from '../shared/env';
 import { getRealtimeClient } from '../shared/ws/realtime-client';
 import Avatar from '../shared/ui/Avatar';
 import { formatScore } from '../shared/ui/format';
@@ -63,7 +64,10 @@ export default function SummaryPage() {
 
   const again = (): void => {
     useGameStore.getState().reset();
-    navigate(`/room/${code}`, { replace: true });
+    useRoomStore.getState().reset();
+    navigate(code === LOCAL_ROOM_CODE ? `/game/${LOCAL_ROOM_CODE}` : `/room/${code}`, {
+      replace: true,
+    });
   };
 
   const share = async (): Promise<void> => {
