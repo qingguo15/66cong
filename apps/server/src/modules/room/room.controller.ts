@@ -87,6 +87,41 @@ export class RoomController {
     return actor.toRoomDto();
   }
 
+  @Post(':idOrCode/seats/:seatNo/takeover')
+  @HttpCode(200)
+  async takeover(
+    @CurrentUser() user: Principal,
+    @Param('idOrCode') idOrCode: string,
+    @Param('seatNo') seatNo: string,
+  ): Promise<RoomDto> {
+    const { seatNo: parsed } = sitSchema.parse({ seatNo: Number(seatNo) });
+    const { actor } = await this.manager.takeover(idOrCode, user, parsed);
+    return actor.toRoomDto();
+  }
+
+  @Post(':idOrCode/seats/:seatNo/kick')
+  @HttpCode(204)
+  async kick(
+    @CurrentUser() user: Principal,
+    @Param('idOrCode') idOrCode: string,
+    @Param('seatNo') seatNo: string,
+  ): Promise<void> {
+    const { seatNo: parsed } = sitSchema.parse({ seatNo: Number(seatNo) });
+    await this.manager.kick(idOrCode, user, parsed);
+  }
+
+  @Post(':idOrCode/owner')
+  @HttpCode(200)
+  async transferOwner(
+    @CurrentUser() user: Principal,
+    @Param('idOrCode') idOrCode: string,
+    @Body() body: unknown,
+  ): Promise<RoomDto> {
+    const input = sitSchema.parse({ seatNo: Number((body as { seatNo?: unknown })?.seatNo) });
+    const actor = await this.manager.transferOwner(idOrCode, user, input.seatNo);
+    return actor.toRoomDto();
+  }
+
   @Post(':idOrCode/ready')
   @HttpCode(204)
   async ready(

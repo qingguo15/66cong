@@ -204,6 +204,23 @@ export class GameGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
         await actor.resume(user);
         break;
       }
+      case 'seat.takeover': {
+        const { seatNo } = data as { seatNo: number };
+        const mode = await this.manager.takeover(roomId, user, seatNo).then((r) => r.mode);
+        // 等待态立即落座；对局中下一轮生效，座位号在 room.seat.updated 广播时同步
+        if (mode === 'immediate') socket.data.seatNo = seatNo;
+        break;
+      }
+      case 'room.kick': {
+        const { seatNo } = data as { seatNo: number };
+        await this.manager.kick(roomId, user, seatNo);
+        break;
+      }
+      case 'room.owner.transfer': {
+        const { seatNo } = data as { seatNo: number };
+        await this.manager.transferOwner(roomId, user, seatNo);
+        break;
+      }
       case 'player.ready': {
         const { ready } = data as { ready: boolean };
         await actor.ready(user, ready);
@@ -364,9 +381,27 @@ export class GameGateway implements OnGatewayInit, OnGatewayConnection, OnGatewa
     if (!actor) return;
     for (const socket of sockets) {
       if (!socket.connected) continue;
+      // 定向事件（如被房主踢出）只发给目标用户
+      if (event.to && socket.data.userId !== event.to) continue;
+      if (event.t === 'room.seat.updated') {
+        const payload = event.d as ServerEventPayloads['room.seat.updated'];
+        // 座位归属变化时同步连接的座位号，保证后续 game.dealt 手牌裁剪正确
+        if (payload.userId && payload.userId === socket.data.userId) {
+          socket.data.seatNo = payload.seatNo;
+        } else if (!payload.userId && socket.data.seatNo === payload.seatNo) {
+          socket.data.seatNo = null;
+        }
+      }
+      if (event.t === 'auth.kicked' && event.to === socket.data.userId) {
+        socket.data.seatNo = null;
+        socket.data.roomId = undefined;
+        sockets.delete(socket);
+        void socket.leave(roomKey(roomId));
+      }
       const seatNo = socket.data.seatNo ?? null;
       socket.emit('event', this.envelopeFor(actor, event, seatNo));
     }
+    if (sockets.size === 0) this.roomSockets.delete(roomId);
   }
 
   private envelopeFor(actor: RoomActor, event: ActorEvent, seatNo: number | null): WsEnvelope {

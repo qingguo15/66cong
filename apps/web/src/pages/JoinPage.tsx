@@ -7,7 +7,10 @@ import Icon from '../shared/ui/Icon';
 
 export default function JoinPage() {
   const navigate = useNavigate();
-  const [code, setCode] = useState('');
+  const [code, setCode] = useState(() => {
+    const fromLink = new URLSearchParams(window.location.search).get('room') ?? '';
+    return fromLink.trim().toUpperCase();
+  });
   const [busy, setBusy] = useState(false);
 
   const join = async (): Promise<void> => {

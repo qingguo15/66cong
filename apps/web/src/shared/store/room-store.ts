@@ -118,6 +118,7 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
             trustee: payload.trustee,
             isOwner: payload.isOwner,
             totalPoints: payload.totalPoints,
+            pendingTakeover: payload.pendingTakeover ?? null,
           }
         : seat,
     );

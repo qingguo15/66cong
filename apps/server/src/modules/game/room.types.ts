@@ -30,6 +30,16 @@ export type RoomConfigState = {
   bgmPresetId: string | null;
 };
 
+export type PendingTakeoverState = {
+  seatNo: number;
+  userId: string;
+  nickname: string;
+  avatarUrl: string | null;
+  requestedAt: string;
+  /** 生效轮次（对局中申请时为下一轮） */
+  effectiveRound: number;
+};
+
 export type RoomState = {
   id: string;
   code: string;
@@ -63,6 +73,8 @@ export type RoomState = {
   seedCommit: string | null;
   /** 上一局大贡（首出）座位，第二局起的首出依据 */
   lastDazhongSeat: number | null;
+  /** 对局中申请接管 AI 座位的真人，下一轮开始时生效 */
+  pendingTakeovers: PendingTakeoverState[];
   roundId: string | null;
   createdAt: string;
 };

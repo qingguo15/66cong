@@ -9,8 +9,11 @@ type SeatActionSheetProps = {
   onClose: () => void;
   onSit: (seatNo: number) => void;
   onStand: (seatNo: number) => void;
+  onTakeover: (seatNo: number) => void;
   onFillAi: (seatNo: number) => void;
   onRemoveAi: (seatNo: number) => void;
+  onKick: (seatNo: number) => void;
+  onTransferOwner: (seatNo: number) => void;
   onInvite: () => void;
 };
 
@@ -30,8 +33,11 @@ export default function SeatActionSheet({
   onClose,
   onSit,
   onStand,
+  onTakeover,
   onFillAi,
   onRemoveAi,
+  onKick,
+  onTransferOwner,
   onInvite,
 }: SeatActionSheetProps) {
   if (!seat) {
@@ -46,13 +52,40 @@ export default function SeatActionSheet({
   const isMe = seat.isMe;
 
   if (started) {
-    if (!isMe && seat.occupantType !== 'empty') {
+    if (!isMe && seat.occupantType === 'ai') {
+      if (seat.pendingTakeover) {
+        items.push({
+          key: 'takeover-pending',
+          icon: 'users',
+          label: `${seat.pendingTakeover.nickname} 已申请接管`,
+          desc: `第 ${seat.pendingTakeover.effectiveRound} 轮生效，可等待或选择其它 AI 座位`,
+          run: () => undefined,
+        });
+      } else {
+        items.push({
+          key: 'takeover',
+          icon: 'users',
+          label: '接管该 AI 座位',
+          desc: '下一轮生效，保留该座位累计分；掉线仍由 AI 托管',
+          run: () => onTakeover(seat.seatNo),
+        });
+      }
+    }
+    if (!isMe && seat.occupantType === 'human' && isOwner) {
       items.push({
-        key: 'takeover',
+        key: 'transfer',
         icon: 'users',
-        label: seat.occupantType === 'ai' ? '接管该 AI 座位' : '查看该玩家',
-        desc: '对局中入座将在下一轮生效，并继承该座位累计分',
-        run: onInvite,
+        label: '移交房主',
+        desc: '把开局/踢人权限交给该玩家',
+        run: () => onTransferOwner(seat.seatNo),
+      });
+      items.push({
+        key: 'kick',
+        icon: 'close',
+        label: '踢出房间',
+        desc: '对局中该座位立即转 AI 托管，分数保留',
+        danger: true,
+        run: () => onKick(seat.seatNo),
       });
     }
     if (isMe) {
@@ -100,8 +133,8 @@ export default function SeatActionSheet({
       key: 'replace',
       icon: 'users',
       label: '替换为真人（我）',
-      desc: '接管该 AI 座位，继承累计分',
-      run: () => onSit(seat.seatNo),
+      desc: '接管该 AI 座位，累计分继承',
+      run: () => onTakeover(seat.seatNo),
     });
     if (isOwner) {
       items.push({
@@ -129,6 +162,22 @@ export default function SeatActionSheet({
         desc: '仅等待态可起座，分数会保留',
         danger: true,
         run: () => onStand(seat.seatNo),
+      });
+    } else if (isOwner) {
+      items.push({
+        key: 'transfer',
+        icon: 'users',
+        label: '移交房主',
+        desc: '把开局/踢人权限交给该玩家',
+        run: () => onTransferOwner(seat.seatNo),
+      });
+      items.push({
+        key: 'kick',
+        icon: 'close',
+        label: '请出房间',
+        desc: '移出本房，座位恢复为空位',
+        danger: true,
+        run: () => onKick(seat.seatNo),
       });
     }
     items.push({

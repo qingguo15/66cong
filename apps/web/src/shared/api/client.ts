@@ -121,6 +121,30 @@ export const api = {
     });
   },
 
+  /** 接管 AI 座位：等待态立即生效，对局中下一轮生效 */
+  takeoverSeat(idOrCode: string, seatNo: number): Promise<RoomDto> {
+    return httpRequest(`/rooms/${enc(idOrCode)}/seats/${seatNo}/takeover`, {
+      method: 'POST',
+      body: {},
+    });
+  },
+
+  /** 房主踢人 */
+  kickSeat(idOrCode: string, seatNo: number): Promise<void> {
+    return httpRequest<void>(`/rooms/${enc(idOrCode)}/seats/${seatNo}/kick`, {
+      method: 'POST',
+      body: {},
+    });
+  },
+
+  /** 房主移交 */
+  transferOwner(idOrCode: string, seatNo: number): Promise<RoomDto> {
+    return httpRequest(`/rooms/${enc(idOrCode)}/owner`, {
+      method: 'POST',
+      body: { seatNo },
+    });
+  },
+
   setReady(idOrCode: string, ready: boolean): Promise<RoomDto> {
     return httpRequest(`/rooms/${enc(idOrCode)}/ready`, { method: 'POST', body: { ready } });
   },

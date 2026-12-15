@@ -49,6 +49,8 @@ export default function RoomPage() {
   const started =
     status !== 'WAITING' && status !== 'READY' && status !== 'MATCH_END' && status !== 'CLOSED';
   const emptySeats = seats.filter((seat) => seat.occupantType === 'empty');
+  const humans = seats.filter((seat) => seat.occupantType === 'human' && !seat.isBench).length;
+  const minHumans = (room?.mode ?? snapshot?.room.mode ?? 'multi') === 'solo' ? 1 : 2;
   const online = onlineCount(seats);
   const seated = seats.filter((seat) => seat.occupantType !== 'empty').length;
 
@@ -104,6 +106,32 @@ export default function RoomPage() {
     });
   };
 
+  const takeover = (seatNo: number): void => {
+    void run(async () => {
+      const next = await api.takeoverSeat(roomCode, seatNo);
+      applyRoom(next);
+      const pending = next.seats.find((seat) => seat.seatNo === seatNo)?.pendingTakeover;
+      showToast(pending ? `已申请接管 ${seatNo + 1} 号位，下一轮生效` : `已接管 ${seatNo + 1} 号位`);
+    });
+  };
+
+  const kick = (seatNo: number): void => {
+    void run(async () => {
+      await api.kickSeat(roomCode, seatNo);
+      const next = await api.getRoomByCode(roomCode);
+      applyRoom(next);
+      showToast('已请出该玩家');
+    });
+  };
+
+  const transferOwner = (seatNo: number): void => {
+    void run(async () => {
+      const next = await api.transferOwner(roomCode, seatNo);
+      applyRoom(next);
+      showToast(`房主已移交给 ${seatNo + 1} 号位`);
+    });
+  };
+
   const fillAll = (): Promise<void> =>
     run(async () => {
       let latest = room;
@@ -121,6 +149,10 @@ export default function RoomPage() {
     });
 
   const requestStart = (): void => {
+    if (humans < minHumans) {
+      showToast(`好友房至少需要 ${minHumans} 名真人，还差 ${minHumans - humans} 人，可邀请好友加入`);
+      return;
+    }
     if (emptySeats.length > 0) {
       setConfirmStart(true);
       return;
@@ -163,8 +195,19 @@ export default function RoomPage() {
     }
   };
 
+  const inviteLink = `${window.location.origin}/?room=${roomCode}`;
+
+  const copyInviteLink = async (): Promise<void> => {
+    try {
+      await navigator.clipboard.writeText(inviteLink);
+      showToast('邀请链接已复制');
+    } catch {
+      showToast(inviteLink);
+    }
+  };
+
   const share = async (): Promise<void> => {
-    const url = `${window.location.origin}/room/${roomCode}`;
+    const url = inviteLink;
     const nav = navigator as Navigator & {
       share?: (data: { title: string; text: string; url: string }) => Promise<void>;
     };
@@ -231,7 +274,7 @@ export default function RoomPage() {
           {room?.plannedRounds ?? snapshot?.room.plannedRounds ?? 8} 局
         </span>
         <span className="online">
-          {online}/{seated || playerCount} 在线
+          {online}/{seated || playerCount} 在线 · 真人 {humans}/{playerCount}
         </span>
       </div>
 
@@ -255,11 +298,13 @@ export default function RoomPage() {
               ? '正在加载房间…'
               : started
                 ? '对局进行中，可回到牌桌'
-                : emptySeats.length > 0
-                  ? `还有 ${emptySeats.length} 个空位，6 座坐满才能开局，可邀请好友或用 AI 补位${
-                      connection === 'open' ? '' : '（实时连接恢复中）'
-                    }`
-                  : '6 座已满，房主可以开始游戏'}
+                : humans < minHumans
+                  ? `好友房至少需要 ${minHumans} 名真人，当前 ${humans} 人；把房号或邀请链接发给好友，空位也可先用 AI 补位`
+                  : emptySeats.length > 0
+                    ? `还有 ${emptySeats.length} 个空位，可邀请好友或用 AI 补位后开局${
+                        connection === 'open' ? '' : '（实时连接恢复中）'
+                      }`
+                    : '6 座已满，房主可以开始游戏'}
           </span>
         </div>
 
@@ -280,8 +325,8 @@ export default function RoomPage() {
             </>
           ) : (
             <>
-              <button type="button" className="btn-ghost" onClick={invite}>
-                邀请好友
+              <button type="button" className="btn-ghost" onClick={() => void copyInviteLink()}>
+                邀请链接
               </button>
               <button type="button" className="btn-primary" disabled={busy || started} onClick={toggleReady}>
                 {started ? '对局进行中' : selfSeat?.ready ? '取消准备' : '准备'}
@@ -298,8 +343,11 @@ export default function RoomPage() {
         onClose={() => setActiveSeat(null)}
         onSit={sit}
         onStand={stand}
+        onTakeover={takeover}
         onFillAi={fillAi}
         onRemoveAi={removeAi}
+        onKick={kick}
+        onTransferOwner={transferOwner}
         onInvite={invite}
       />
 

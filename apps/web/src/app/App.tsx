@@ -38,6 +38,14 @@ export default function App() {
     navigate('/', { replace: true });
   }, [sessionClosed, navigate]);
 
+  // 邀请链接 `/?room=K7M2QX` 直达房间页（PRD F2-2）
+  useEffect(() => {
+    const code = new URLSearchParams(location.search).get('room')?.trim().toUpperCase();
+    if (!code || !/^[A-Z0-9]{6}$/.test(code)) return;
+    if (location.pathname === `/room/${code}`) return;
+    navigate(`/room/${code}`, { replace: true });
+  }, [location.pathname, location.search, navigate]);
+
   return (
     <ErrorBoundary>
       <Providers>

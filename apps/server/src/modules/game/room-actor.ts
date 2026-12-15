@@ -20,7 +20,7 @@ import type {
   SnapshotDto,
   SeatViewDto,
 } from '@6chong/protocol';
-import { createId, MAX_SEATS } from '@6chong/shared';
+import { createId, MAX_SEATS, MIN_HUMANS_MULTI } from '@6chong/shared';
 import type { AppConfig } from '../../common/config';
 import { fail } from '../../common/errors';
 import type { AppLogger } from '../../infra/logger.service';
@@ -38,9 +38,9 @@ import type {
 } from '../../infra/snapshot.service';
 import type { Principal } from '../auth/auth.service';
 import { AI_PROFILES, aiProfileById, aiProfileByLevel } from './ai-profiles';
-import type { RoomState, SeatState } from './room.types';
+import type { PendingTakeoverState, RoomState, SeatState } from './room.types';
 
-export type ActorEvent = { seq: number; t: ServerEventType; d: unknown };
+export type ActorEvent = { seq: number; t: ServerEventType; d: unknown; to?: string };
 export type EmitFn = (roomId: string, event: ActorEvent) => void;
 
 export type ActorDeps = {
@@ -77,6 +77,7 @@ export class RoomActor {
   private aiTimer: NodeJS.Timeout | null = null;
   private nextRoundTimer: NodeJS.Timeout | null = null;
   private trusteeTimers = new Map<string, NodeJS.Timeout>();
+  private ownerTransferTimer: NodeJS.Timeout | null = null;
   private round: RoundState | null = null;
   private disposed = false;
   /** DB 写入串行链：保证 rooms → matches → rounds → round_results 的外键顺序 */
@@ -87,6 +88,8 @@ export class RoomActor {
     private readonly deps: ActorDeps,
     restored?: RestorePayload,
   ) {
+    // 兼容旧快照：pendingTakeovers 是本轮新增字段
+    if (!Array.isArray(this.state.pendingTakeovers)) this.state.pendingTakeovers = [];
     if (restored?.round) this.round = restored.round;
     if (restored?.idempotency) {
       for (const [key, ts] of restored.idempotency) this.idempotency.set(key, ts);
@@ -155,6 +158,7 @@ export class RoomActor {
         baseScore: this.state.config.baseScore,
         allowVoice: this.state.config.allowVoice,
         ownerId: this.state.ownerId,
+        minHumans: this.minHumans,
       },
       seats,
       match: this.state.matchId
@@ -206,6 +210,7 @@ export class RoomActor {
       bgmPresetId: this.state.config.bgmPresetId,
       allowVoice: this.state.config.allowVoice,
       aiFill: this.state.config.aiFill,
+      minHumans: this.minHumans,
       seats: this.state.seats.map((seat) => this.toSeatDto(seat)),
       currentMatchId: this.state.matchId,
       roundNo: this.state.roundNo,
@@ -231,7 +236,27 @@ export class RoomActor {
         ? this.round.hands[seat.seatNo]?.length ?? 0
         : null,
       aiLevel: seat.aiLevel,
+      pendingTakeover: this.pendingTakeoverOf(seat.seatNo),
     };
+  }
+
+  private pendingTakeoverOf(seatNo: number): {
+    userId: string;
+    nickname: string;
+    effectiveRound: number;
+  } | null {
+    const pending = this.state.pendingTakeovers.find((item) => item.seatNo === seatNo);
+    if (!pending) return null;
+    return {
+      userId: pending.userId,
+      nickname: pending.nickname,
+      effectiveRound: pending.effectiveRound,
+    };
+  }
+
+  /** M2 好友房至少 2 名真人；M1 单人房 1 人即可 */
+  private get minHumans(): number {
+    return this.state.config.mode === 'solo' ? 1 : MIN_HUMANS_MULTI;
   }
 
   private toSeatDto(seat: SeatState): SeatDto {
@@ -247,24 +272,49 @@ export class RoomActor {
     return this.run(() => this.doJoin(user, seatNo));
   }
 
+  /** 开局前状态：WAITING/READY/MATCH_END 都允许座位与 AI 调整 */
+  private get isPreGame(): boolean {
+    const status = this.state.status;
+    return status === 'WAITING' || status === 'READY' || status === 'MATCH_END';
+  }
+
   private doJoin(user: Principal, seatNo?: number): void {
     const existing = this.seatOfUser(user.userId);
     if (existing) {
-      if (seatNo !== undefined && seatNo !== existing.seatNo) this.moveSeat(existing, seatNo);
+      if (seatNo !== undefined && seatNo !== existing.seatNo) {
+        if (this.isPreGame) {
+          this.moveSeat(existing, seatNo);
+        } else {
+          this.doTakeover(user, seatNo);
+          return;
+        }
+      }
       this.setOnline(user.userId, true);
       this.emit('room.snapshot', null);
       this.broadcastSeat(existing.seatNo);
       return;
     }
-    if (this.state.status !== 'WAITING' && this.state.status !== 'MATCH_END') {
-      fail('ROOM_STARTED', '对局已开始，暂时无法入座');
+    if (this.state.status === 'CLOSED') fail('ROOM_CLOSED', '房间已关闭');
+    if (
+      this.state.status === 'PLAYING' ||
+      this.state.status === 'SETTLING' ||
+      this.state.status === 'ROUND_END'
+    ) {
+      // 对局中进房：指定 AI 座位则申请接管（下一轮生效），否则以观战身份进房
+      if (seatNo !== undefined) {
+        this.doTakeover(user, seatNo);
+        return;
+      }
+      this.emit('room.snapshot', null);
+      return;
     }
     const target =
-      seatNo !== undefined && this.state.seats[seatNo]?.occupantType === 'empty'
+      seatNo !== undefined && this.state.seats[seatNo]?.occupantType !== 'human'
         ? this.state.seats[seatNo]
         : this.findFreeSeat();
     if (!target) fail('ROOM_FULL', '房间已满');
-    this.occupySeat(target, user, false);
+    if (target.occupantType === 'ai') this.replaceAiWithHuman(target, user, false);
+    else this.occupySeat(target, user, false);
     this.emit('room.snapshot', null);
     this.broadcastSeat(target.seatNo);
     void this.persistRoom();
@@ -274,23 +324,134 @@ export class RoomActor {
     return this.run(() => {
       const seat = this.state.seats[seatNo];
       if (!seat) fail('VALIDATION_FAILED', '座位号不合法');
-      if (this.state.status !== 'WAITING' && this.state.status !== 'MATCH_END') {
-        fail('ROOM_STARTED', '对局已开始，不可换座');
-      }
+      if (this.state.status === 'CLOSED') fail('ROOM_CLOSED', '房间已关闭');
       const existing = this.seatOfUser(user.userId);
       if (existing && existing.seatNo === seatNo) return;
-      if (seat.occupantType !== 'empty') fail('SEAT_OCCUPIED', '该座位已被占用');
-      if (existing) this.moveSeat(existing, seatNo);
-      else this.occupySeat(seat, user, this.state.ownerId === user.userId);
+      if (
+        this.state.status === 'PLAYING' ||
+        this.state.status === 'SETTLING' ||
+        this.state.status === 'ROUND_END'
+      ) {
+        // 对局中只能接管 AI 座位，且下一轮生效
+        if (seat.occupantType === 'ai' && !existing) {
+          this.doTakeover(user, seatNo);
+          return;
+        }
+        fail('ROOM_STARTED', '对局已开始，不可换座');
+      }
+      if (seat.occupantType === 'human') fail('SEAT_OCCUPIED', '该座位已被占用');
+      if (seat.occupantType === 'ai') {
+        if (existing) this.clearSeat(existing);
+        this.replaceAiWithHuman(seat, user, existing?.isOwner ?? false);
+      } else if (existing) {
+        this.moveSeat(existing, seatNo);
+      } else {
+        this.occupySeat(seat, user, this.state.ownerId === user.userId);
+      }
       this.emit('room.snapshot', null);
       this.broadcastSeat(seatNo);
       void this.persistRoom();
     });
   }
 
+  /**
+   * 接管 AI 座位：等待态立即替换；对局中登记为待生效，下一轮发牌前生效，
+   * 并保留该座位已累计的队伍分（PRD F3-4）。
+   */
+  takeover(user: Principal, seatNo: number): Promise<'immediate' | 'pending'> {
+    return this.run(() => this.doTakeover(user, seatNo));
+  }
+
+  private doTakeover(user: Principal, seatNo: number): 'immediate' | 'pending' {
+    const seat = this.state.seats[seatNo];
+    if (!seat) fail('VALIDATION_FAILED', '座位号不合法');
+    if (this.state.status === 'CLOSED') fail('ROOM_CLOSED', '房间已关闭');
+    if (seat.occupantType === 'human') fail('SEAT_OCCUPIED', '该座位已是真人');
+    const existing = this.seatOfUser(user.userId);
+    if (existing) fail('ALREADY_SEATED', '你已在座位上，无需接管');
+    if (seat.occupantType === 'empty') fail('SEAT_EMPTY', '空位请直接入座');
+    const waiting = this.isPreGame;
+    if (waiting) {
+      this.replaceAiWithHuman(seat, user, false);
+      this.emit('room.snapshot', null);
+      this.broadcastSeat(seatNo);
+      void this.persistRoom();
+      return 'immediate';
+    }
+    if (this.state.pendingTakeovers.some((item) => item.seatNo === seatNo)) {
+      fail('SEAT_OCCUPIED', '该座位已有玩家申请接管');
+    }
+    if (this.state.pendingTakeovers.some((item) => item.userId === user.userId)) {
+      fail('VALIDATION_FAILED', '你已申请接管一个座位，请等待下一轮生效');
+    }
+    const pending: PendingTakeoverState = {
+      seatNo,
+      userId: user.userId,
+      nickname: user.nickname,
+      avatarUrl: null,
+      requestedAt: new Date().toISOString(),
+      effectiveRound: this.state.roundNo + 1,
+    };
+    this.state.pendingTakeovers.push(pending);
+    this.emit('room.takeover.pending', {
+      seatNo,
+      userId: user.userId,
+      nickname: user.nickname,
+      effectiveRound: pending.effectiveRound,
+    });
+    this.emit('room.snapshot', null);
+    this.broadcastSeat(seatNo);
+    void this.persistRoom();
+    return 'pending';
+  }
+
+  /** 房主踢人：等待态清座，对局中该座位转 AI 托管并保留累计分 */
+  kick(user: Principal, seatNo: number): Promise<string | null> {
+    return this.run(() => {
+      this.requireOwner(user.userId);
+      const seat = this.state.seats[seatNo];
+      if (!seat) fail('VALIDATION_FAILED', '座位号不合法');
+      if (seat.occupantType !== 'human' || !seat.userId) fail('SEAT_EMPTY', '该座位没有真人');
+      if (seat.userId === user.userId) fail('VALIDATION_FAILED', '不能踢出自己');
+      const kickedUserId = seat.userId;
+      const playing =
+        this.state.status === 'PLAYING' ||
+        this.state.status === 'SETTLING' ||
+        this.state.status === 'ROUND_END';
+      if (playing) {
+        this.convertSeatToAi(seat);
+      } else {
+        this.clearSeat(seat);
+      }
+      // 该用户的待生效接管申请一并撤销
+      this.state.pendingTakeovers = this.state.pendingTakeovers.filter(
+        (item) => item.userId !== kickedUserId,
+      );
+      this.emit('auth.kicked', { reason: 'owner_kicked' }, kickedUserId);
+      this.emit('room.snapshot', null);
+      this.broadcastSeat(seatNo);
+      void this.persistRoom();
+      if (playing) this.scheduleTurn();
+      return kickedUserId;
+    });
+  }
+
+  /** 房主移交 */
+  transferOwner(user: Principal, seatNo: number): Promise<void> {
+    return this.run(() => {
+      this.requireOwner(user.userId);
+      const seat = this.state.seats[seatNo];
+      if (!seat) fail('VALIDATION_FAILED', '座位号不合法');
+      if (seat.occupantType !== 'human' || !seat.userId) fail('SEAT_EMPTY', '只能移交给在座真人');
+      if (seat.userId === this.state.ownerId) return;
+      this.applyOwner(seat);
+      void this.persistRoom();
+    });
+  }
+
   stand(user: Principal): Promise<void> {
     return this.run(() => {
-      if (this.state.status !== 'WAITING') fail('ROOM_STARTED', '开局后不可起座，可选择托管');
+      if (!this.isPreGame) fail('ROOM_STARTED', '开局后不可起座，可选择托管');
       const seat = this.seatOfUser(user.userId);
       if (!seat) fail('SEAT_EMPTY', '你还没有入座');
       this.clearSeat(seat);
@@ -317,7 +478,7 @@ export class RoomActor {
       this.requireOwner(user.userId);
       const seat = this.state.seats[seatNo];
       if (!seat) fail('VALIDATION_FAILED', '座位号不合法');
-      if (this.state.status !== 'WAITING' && this.state.status !== 'MATCH_END') {
+      if (!this.isPreGame) {
         fail('ROOM_STARTED', '开局后不可增减 AI');
       }
       if (action === 'remove') {
@@ -366,14 +527,29 @@ export class RoomActor {
 
   leave(user: Principal): Promise<void> {
     return this.run(() => {
+      // 撤销该用户尚未生效的 AI 接管申请
+      const pendingSeats = this.state.pendingTakeovers
+        .filter((item) => item.userId === user.userId)
+        .map((item) => item.seatNo);
+      if (pendingSeats.length > 0) {
+        this.state.pendingTakeovers = this.state.pendingTakeovers.filter(
+          (item) => item.userId !== user.userId,
+        );
+        for (const seatNo of pendingSeats) this.broadcastSeat(seatNo);
+        this.emit('room.snapshot', null);
+      }
       const seat = this.seatOfUser(user.userId);
-      if (!seat) return;
+      if (!seat) {
+        if (pendingSeats.length > 0) void this.persistRoom();
+        return;
+      }
       if (this.state.status === 'PLAYING') {
         seat.trustee = true;
         seat.online = false;
         this.broadcastSeat(seat.seatNo);
         this.emit('room.snapshot', null);
         this.scheduleTurn();
+        if (seat.isOwner) this.scheduleOwnerTransfer();
         return;
       }
       this.clearSeat(seat);
@@ -388,7 +564,7 @@ export class RoomActor {
       this.requireOwner(user.userId);
       if (patch.bgmPresetId !== undefined) this.state.config.bgmPresetId = patch.bgmPresetId;
       if (patch.allowVoice !== undefined) {
-        if (this.state.status !== 'WAITING') fail('ROOM_STARTED', '开局后不可修改语音开关');
+        if (!this.isPreGame) fail('ROOM_STARTED', '开局后不可修改语音开关');
         this.state.config.allowVoice = patch.allowVoice;
       }
       this.emit('bgm.changed', { presetId: this.state.config.bgmPresetId ?? '', tracks: [] });
@@ -437,9 +613,15 @@ export class RoomActor {
     if (empty > 0) {
       return { ok: false, code: 'NOT_ENOUGH_PLAYERS', reason: `还差 ${empty} 人，可用 AI 补位后开局` };
     }
-    const humans = this.state.seats.filter((seat) => seat.occupantType === 'human');
-    if (humans.length === 0) {
-      return { ok: false, code: 'NOT_ENOUGH_PLAYERS', reason: '至少需要 1 名真人' };
+    const humans = this.state.seats.filter(
+      (seat) => seat.occupantType === 'human' && seat.seatNo < this.state.config.playerCount,
+    );
+    if (humans.length < this.minHumans) {
+      return {
+        ok: false,
+        code: 'NOT_ENOUGH_PLAYERS',
+        reason: `好友房至少需要 ${this.minHumans} 名真人，还差 ${this.minHumans - humans.length} 人`,
+      };
     }
     const notReady = humans.filter((seat) => !seat.ready && !seat.isOwner);
     if (notReady.length > 0) {
@@ -473,6 +655,8 @@ export class RoomActor {
 
   private startRound(): void {
     if (!this.state.matchId || !this.state.seedHex) return;
+    // 上一轮登记的接管申请在发牌前生效，避免中途换手牌
+    this.applyPendingTakeovers();
     const roundNo = this.state.roundNo + 1;
     const playerCount = this.state.config.playerCount;
     const rule = this.deps.ruleSet.config;
@@ -686,6 +870,8 @@ export class RoomActor {
   }
 
   private finishMatch(): void {
+    // 局间申请接管的真人直接落座，下一场可直接参与
+    this.applyPendingTakeovers();
     this.state.matchStatus = 'FINISHED';
     const teamScores: [number, number] = [0, 0];
     for (let seat = 0; seat < this.state.config.playerCount; seat += 1) {
@@ -840,6 +1026,7 @@ export class RoomActor {
     this.clearTurnTimers();
     if (this.nextRoundTimer) clearTimeout(this.nextRoundTimer);
     this.nextRoundTimer = null;
+    this.clearOwnerTransferTimer();
   }
 
   /* ------------------------------ 在线状态 ------------------------------ */
@@ -853,6 +1040,7 @@ export class RoomActor {
       const timer = this.trusteeTimers.get(userId);
       if (timer) clearTimeout(timer);
       this.trusteeTimers.delete(userId);
+      if (seat.isOwner) this.clearOwnerTransferTimer();
     } else {
       const timer = setTimeout(() => {
         void this.run(() => {
@@ -862,6 +1050,7 @@ export class RoomActor {
         });
       }, this.deps.config.TRUSTEE_AFTER_MS);
       this.trusteeTimers.set(userId, timer);
+      if (seat.isOwner) this.scheduleOwnerTransfer();
     }
     this.broadcastSeat(seat.seatNo);
   }
@@ -925,6 +1114,124 @@ export class RoomActor {
     seat.joinedAt = new Date().toISOString();
     seat.isBench = seat.seatNo >= this.state.config.playerCount;
     this.recomputeStatus();
+  }
+
+  /** AI 座位被真人接管：保留该座位累计分，只替换占用者信息 */
+  private replaceAiWithHuman(seat: SeatState, user: Principal, isOwner: boolean): void {
+    seat.occupantType = 'human';
+    seat.userId = user.userId;
+    seat.nickname = user.nickname;
+    seat.avatarUrl = null;
+    seat.ready = isOwner;
+    seat.online = true;
+    seat.trustee = false;
+    seat.aiProfileId = null;
+    seat.aiLevel = null;
+    seat.isOwner = isOwner;
+    seat.joinedAt = new Date().toISOString();
+    seat.isBench = seat.seatNo >= this.state.config.playerCount;
+    // 接管后该座位的累计分保持不变（scores 按座位存储）
+    this.state.pendingTakeovers = this.state.pendingTakeovers.filter(
+      (item) => item.seatNo !== seat.seatNo || item.userId !== user.userId,
+    );
+    this.recomputeStatus();
+  }
+
+  /** 真人座位转 AI（踢人或长时间离线托管） */
+  private convertSeatToAi(seat: SeatState): void {
+    const used = this.state.seats
+      .filter((item) => item.occupantType === 'ai' && item.aiProfileId)
+      .map((item) => item.aiProfileId as string);
+    const profile =
+      aiProfileById(seat.aiProfileId ?? undefined) ??
+      aiProfileByLevel(this.state.config.aiLevel as AiLevel, used);
+    seat.occupantType = 'ai';
+    seat.userId = null;
+    seat.aiProfileId = profile.id;
+    seat.nickname = profile.name;
+    seat.avatarUrl = profile.avatarUrl;
+    seat.aiLevel = profile.difficulty;
+    seat.ready = true;
+    seat.online = true;
+    seat.trustee = false;
+    seat.isOwner = false;
+    seat.joinedAt = new Date().toISOString();
+    this.state.pendingTakeovers = this.state.pendingTakeovers.filter(
+      (item) => item.seatNo !== seat.seatNo,
+    );
+  }
+
+  /** 把待生效的接管申请落到座位上（发牌前/结算后调用） */
+  private applyPendingTakeovers(): void {
+    if (this.state.pendingTakeovers.length === 0) return;
+    const pending = [...this.state.pendingTakeovers];
+    this.state.pendingTakeovers = [];
+    let changed = false;
+    for (const item of pending) {
+      const seat = this.state.seats[item.seatNo];
+      if (!seat || seat.seatNo >= this.state.config.playerCount) continue;
+      if (seat.occupantType !== 'ai') continue;
+      seat.occupantType = 'human';
+      seat.userId = item.userId;
+      seat.nickname = item.nickname;
+      seat.avatarUrl = item.avatarUrl;
+      seat.ready = true;
+      seat.online = true;
+      seat.trustee = false;
+      seat.aiProfileId = null;
+      seat.aiLevel = null;
+      seat.isOwner = false;
+      seat.joinedAt = item.requestedAt;
+      this.broadcastSeat(seat.seatNo);
+      changed = true;
+    }
+    if (changed) {
+      this.emit('room.snapshot', null);
+      void this.persistRoom();
+    }
+  }
+
+  /** 房主标记切换（主动移交/自动移交共用） */
+  private applyOwner(seat: SeatState): void {
+    if (!seat.userId) fail('SEAT_EMPTY', '只能移交给在座真人');
+    for (const item of this.state.seats) item.isOwner = false;
+    seat.isOwner = true;
+    this.state.ownerId = seat.userId;
+    this.clearOwnerTransferTimer();
+    this.emit('room.owner.changed', { ownerId: this.state.ownerId, seatNo: seat.seatNo });
+    this.emit('room.snapshot', null);
+    for (const item of this.state.seats) this.broadcastSeat(item.seatNo);
+    void this.persistRoom();
+  }
+
+  private scheduleOwnerTransfer(): void {
+    this.clearOwnerTransferTimer();
+    this.ownerTransferTimer = setTimeout(() => {
+      void this.run(() => this.autoTransferOwner());
+    }, this.deps.config.OWNER_TRANSFER_MS);
+  }
+
+  private clearOwnerTransferTimer(): void {
+    if (this.ownerTransferTimer) clearTimeout(this.ownerTransferTimer);
+    this.ownerTransferTimer = null;
+  }
+
+  /** 房主离线超过 OWNER_TRANSFER_MS：移交给最早入座的在线真人（PRD F2-4） */
+  private autoTransferOwner(): void {
+    this.ownerTransferTimer = null;
+    const current = this.state.seats.find((seat) => seat.userId === this.state.ownerId);
+    if (current && current.online) return;
+    const candidates = this.state.seats
+      .filter(
+        (seat) =>
+          seat.occupantType === 'human' &&
+          seat.userId !== null &&
+          seat.userId !== this.state.ownerId,
+      )
+      .sort((a, b) => (a.joinedAt ?? '').localeCompare(b.joinedAt ?? ''));
+    const next = candidates.find((seat) => seat.online) ?? candidates[0];
+    if (!next) return;
+    this.applyOwner(next);
   }
 
   private moveSeat(from: SeatState, seatNo: number): void {
@@ -996,12 +1303,17 @@ export class RoomActor {
       trustee: seat.trustee,
       isOwner: seat.isOwner,
       totalPoints: this.state.scores[seatNo] ?? 0,
+      pendingTakeover: this.pendingTakeoverOf(seatNo),
     });
   }
 
-  private emit<T extends ServerEventType>(t: T, d: ServerEventPayloads[T]): void {
+  private emit<T extends ServerEventType>(
+    t: T,
+    d: ServerEventPayloads[T],
+    to?: string,
+  ): void {
     this.state.seq += 1;
-    const event: ActorEvent = { seq: this.state.seq, t, d };
+    const event: ActorEvent = { seq: this.state.seq, t, d, ...(to ? { to } : {}) };
     this.events.push(event);
     if (this.events.length > EVENT_BUFFER_LIMIT) this.events.shift();
     this.deps.emit(this.state.id, event);

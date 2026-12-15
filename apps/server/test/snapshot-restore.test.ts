@@ -32,7 +32,7 @@ function buildState(): RoomState {
     ruleSetId: 'shenyang-liuchong',
     ruleVersion: '1.0.0',
     config: {
-      mode: 'multi',
+      mode: 'solo',
       playerCount: 6,
       plannedRounds: 2,
       baseScore: 1,
@@ -52,6 +52,7 @@ function buildState(): RoomState {
     seedHex: null,
     seedCommit: null,
     lastDazhongSeat: null,
+    pendingTakeovers: [],
     roundId: null,
     createdAt: new Date().toISOString(),
   };

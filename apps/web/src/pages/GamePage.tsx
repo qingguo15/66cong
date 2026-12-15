@@ -55,6 +55,8 @@ export default function GamePage() {
 
   const [bgmOpen, setBgmOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [takeoverOpen, setTakeoverOpen] = useState(false);
+  const [takeoverBusy, setTakeoverBusy] = useState(false);
   const [exitArmed, setExitArmed] = useState(false);
 
   const seats = useMemo(
@@ -68,6 +70,25 @@ export default function GamePage() {
   const turnSeat = round?.turnSeat ?? null;
   const isMyTurn = turnSeat !== null && selfSeatNo !== null && turnSeat === selfSeatNo;
   const roundNo = snapshot?.match?.roundNo ?? round?.roundNo ?? 0;
+  const aiSeats = seats.filter(
+    (seat) => seat.occupantType === 'ai' && !seat.pendingTakeover && !seat.isBench,
+  );
+  const myPending = seats.find((seat) => seat.pendingTakeover?.userId === user?.id) ?? null;
+
+  const takeoverSeat = async (seatNo: number): Promise<void> => {
+    if (takeoverBusy) return;
+    setTakeoverBusy(true);
+    try {
+      const next = await api.takeoverSeat(code, seatNo);
+      useRoomStore.getState().applyRoom(next);
+      showToast(`已申请接管 ${seatNo + 1} 号位，下一轮生效`);
+      setTakeoverOpen(false);
+    } catch (error) {
+      showToast(apiErrorMessage(error), 'error');
+    } finally {
+      setTakeoverBusy(false);
+    }
+  };
   const plannedRounds = room?.plannedRounds ?? snapshot?.room.plannedRounds ?? 8;
   const opponents = seats.filter(
     (seat) => seat.occupantType !== 'empty' && !seat.isBench && seat.seatNo !== selfSeatNo,
@@ -352,6 +373,29 @@ export default function GamePage() {
 
       <Sheet open={menuOpen} onClose={() => setMenuOpen(false)} title="对局设置" subtitle="语音、切歌、记分都不打断回合计时">
         <div className="sheet-list">
+          {!selfSeatNo ? (
+            <button
+              type="button"
+              className="sheet-item"
+              onClick={() => {
+                setMenuOpen(false);
+                setTakeoverOpen(true);
+              }}
+            >
+              <span className="si-icon">
+                <Icon name="users" />
+              </span>
+              <span className="si-main">
+                <b>{myPending ? `已申请接管 ${myPending.seatNo + 1} 号位` : '接管 AI 座位'}</b>
+                <span>
+                  {myPending
+                    ? `第 ${myPending.pendingTakeover?.effectiveRound ?? roundNo + 1} 轮生效，保留该座位累计分`
+                    : '中途加入可接管 AI 座位，从下一轮生效'}
+                </span>
+              </span>
+              <span className="si-arrow">›</span>
+            </button>
+          ) : null}
           <button
             type="button"
             className="sheet-item"
@@ -425,6 +469,50 @@ export default function GamePage() {
           ) : null}
         </div>
         <button type="button" className="sheet-cancel" onClick={() => setMenuOpen(false)}>
+          取消
+        </button>
+      </Sheet>
+
+      <Sheet
+        open={takeoverOpen}
+        onClose={() => setTakeoverOpen(false)}
+        title="接管 AI 座位"
+        subtitle="接管从下一轮发牌前生效，保留该座位已累计的队伍分"
+      >
+        <div className="sheet-list">
+          {aiSeats.length === 0 ? (
+            <div className="sheet-item">
+              <span className="si-main">
+                <b>暂无可接管的 AI 座位</b>
+                <span>可能已被其他玩家申请接管，或本局没有 AI 补位</span>
+              </span>
+            </div>
+          ) : (
+            aiSeats.map((seat) => (
+              <button
+                key={seat.seatNo}
+                type="button"
+                className="sheet-item"
+                disabled={takeoverBusy}
+                onClick={() => void takeoverSeat(seat.seatNo)}
+              >
+                <span className="si-icon">
+                  <Icon name="users" />
+                </span>
+                <span className="si-main">
+                  <b>
+                    {seat.displayNo} 号位 · {seat.nickname}
+                  </b>
+                  <span>
+                    AI {seat.aiLevel ?? '熟练'} · 当前累计 {formatScore(seat.totalPoints)}
+                  </span>
+                </span>
+                <span className="si-arrow">›</span>
+              </button>
+            ))
+          )}
+        </div>
+        <button type="button" className="sheet-cancel" onClick={() => setTakeoverOpen(false)}>
           取消
         </button>
       </Sheet>

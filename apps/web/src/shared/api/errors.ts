@@ -12,6 +12,7 @@ const MESSAGES: Record<string, string> = {
   SEAT_EMPTY: '该座位是空的',
   SEAT_NOT_OWNED: '这不是你的座位',
   ALREADY_IN_ROOM: '你已在其他房间，请先离开',
+  ALREADY_SEATED: '你已在座位上，无需重复操作',
   NOT_ROOM_OWNER: '只有房主可以操作',
   NOT_ENOUGH_PLAYERS: '人数不足，可邀请好友或用 AI 补位',
   NOT_ALL_READY: '还有玩家未准备',

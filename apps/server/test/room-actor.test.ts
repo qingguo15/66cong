@@ -56,6 +56,7 @@ function buildActor(): { actor: RoomActor; events: ActorEvent[] } {
     seedHex: null,
     seedCommit: null,
     lastDazhongSeat: null,
+    pendingTakeovers: [],
     roundId: null,
     createdAt: new Date().toISOString(),
   };
@@ -96,10 +97,12 @@ describe('RoomActor 座位与开局', () => {
   it('AI 补位后可开局，快照按座位裁剪手牌', async () => {
     const { actor: room, events } = buildActor();
     await room.sit(users[0], 0);
-    for (let seat = 1; seat < 6; seat += 1) {
+    await room.sit(users[1], 1);
+    await room.ready(users[1], true);
+    for (let seat = 2; seat < 6; seat += 1) {
       await room.fillAi(users[0], seat, 'fill');
     }
-    expect(room.snapshot(null).seats.filter((s) => s.occupantType === 'ai')).toHaveLength(5);
+    expect(room.snapshot(null).seats.filter((s) => s.occupantType === 'ai')).toHaveLength(4);
     await room.start(users[0]);
 
     const own = room.snapshot(0);
@@ -122,7 +125,9 @@ describe('RoomActor 座位与开局', () => {
   it('同一 cmdId 重放只产生一次出牌事件（幂等）', async () => {
     const { actor: room, events } = buildActor();
     await room.sit(users[0], 0);
-    for (let seat = 1; seat < 6; seat += 1) {
+    await room.sit(users[1], 1);
+    await room.ready(users[1], true);
+    for (let seat = 2; seat < 6; seat += 1) {
       await room.fillAi(users[0], seat, 'fill');
     }
     await room.start(users[0]);
@@ -151,7 +156,9 @@ describe('RoomActor 座位与开局', () => {
   it('断线 20s 后进入托管，重连后解除', async () => {
     const { actor: room } = buildActor();
     await room.sit(users[0], 0);
-    for (let seat = 1; seat < 6; seat += 1) {
+    await room.sit(users[1], 1);
+    await room.ready(users[1], true);
+    for (let seat = 2; seat < 6; seat += 1) {
       await room.fillAi(users[0], seat, 'fill');
     }
     await room.start(users[0]);

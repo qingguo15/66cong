@@ -17,6 +17,8 @@ export type SeatView = {
   totalPoints: number;
   handCount: number;
   aiLevel: string | null;
+  /** 已有真人申请接管该 AI 座位（下一轮生效） */
+  pendingTakeover: { userId: string; nickname: string; effectiveRound: number } | null;
   isMe: boolean;
 };
 
@@ -65,6 +67,7 @@ export function toSeatViews(
         totalPoints: live?.totalPoints ?? rest?.totalPoints ?? 0,
         handCount: live?.handCount ?? rest?.handCount ?? 0,
         aiLevel: live?.aiLevel ?? rest?.aiLevel ?? null,
+        pendingTakeover: live?.pendingTakeover ?? rest?.pendingTakeover ?? null,
         isMe: Boolean(userId && seatUserId && userId === seatUserId),
       };
     });

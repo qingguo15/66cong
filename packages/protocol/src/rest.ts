@@ -121,6 +121,7 @@ export type SeatDto = {
   handCount: number | null;
   aiLevel?: string | null;
   isBench: boolean;
+  pendingTakeover?: { userId: string; nickname: string; effectiveRound: number } | null;
 };
 
 export type RoomDto = {
@@ -132,6 +133,8 @@ export type RoomDto = {
   ruleSetId: string;
   ruleVersion: string;
   playerCount: number;
+  /** 开局所需最少真人数（M2=2，M1=1） */
+  minHumans: number;
   plannedRounds: number;
   baseScore: number;
   bgmPresetId: string | null;

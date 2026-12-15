@@ -35,6 +35,8 @@ export const clientCommands = {
   'seat.sit': z.object({ seatNo: seatNoSchema }),
   'seat.stand': z.object({}).default({}),
   'seat.resume': z.object({}).default({}),
+  /** 接管 AI 座位：等待态立即生效，对局中从下一轮生效（保留该座位累计分） */
+  'seat.takeover': z.object({ seatNo: seatNoSchema }),
   'player.ready': z.object({ ready: z.boolean() }),
   'game.start': z.object({}).default({}),
   'game.play': z.object({
@@ -58,6 +60,10 @@ export const clientCommands = {
   'voice.stop': z.object({ sessionId: z.string().max(64).optional() }),
   'chat.text': z.object({ text: z.string().min(1).max(200) }),
   'room.settings.update': z.object({ bgmPresetId: z.string().max(64).optional() }),
+  /** 房主踢人：等待态直接清座，对局中该座位转 AI 托管 */
+  'room.kick': z.object({ seatNo: seatNoSchema }),
+  /** 房主移交 */
+  'room.owner.transfer': z.object({ seatNo: seatNoSchema }),
   ping: z.object({}).default({}),
 } as const;
 
@@ -71,6 +77,13 @@ export const CLIENT_COMMAND_TYPES = Object.keys(clientCommands) as ClientCommand
 /* ---------------- 服务端事件 ---------------- */
 
 export type ComboDto = { rank: string; count: number };
+
+/** 待生效的 AI 座位接管申请（对局中提出，下一轮生效） */
+export type PendingTakeoverDto = {
+  userId: string;
+  nickname: string;
+  effectiveRound: number;
+};
 
 export type SeatViewDto = {
   seatNo: number;
@@ -87,6 +100,8 @@ export type SeatViewDto = {
   totalPoints: number;
   handCount: number | null;
   aiLevel: string | null;
+  /** 非空表示该座位已有真人申请接管，将在 effectiveRound 轮生效 */
+  pendingTakeover?: PendingTakeoverDto | null;
 };
 
 export type SnapshotDto = {
@@ -103,6 +118,8 @@ export type SnapshotDto = {
     baseScore: number;
     allowVoice: boolean;
     ownerId: string;
+    /** 开局所需最少真人数（M2=2，M1=1） */
+    minHumans: number;
   };
   seats: SeatViewDto[];
   match: { id: string; roundNo: number; status: string; plannedRounds: number } | null;
@@ -151,9 +168,19 @@ export type ServerEventPayloads = {
     trustee: boolean;
     isOwner: boolean;
     totalPoints: number;
+    pendingTakeover?: PendingTakeoverDto | null;
   };
   'room.closed': { reason: string };
   'room.started': { matchId: string; roundNo: number; dealerSeat: number };
+  /** 对局中有人申请接管 AI 座位（下一轮生效） */
+  'room.takeover.pending': {
+    seatNo: number;
+    userId: string;
+    nickname: string;
+    effectiveRound: number;
+  };
+  /** 房主变更（主动移交或离线自动移交） */
+  'room.owner.changed': { ownerId: string; seatNo: number | null };
   'game.round.started': {
     roundNo: number;
     leadSeat: number;

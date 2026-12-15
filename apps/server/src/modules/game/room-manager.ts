@@ -177,6 +177,7 @@ export class RoomManager implements OnModuleInit, OnModuleDestroy {
       seedHex: null,
       seedCommit: null,
       lastDazhongSeat: null,
+      pendingTakeovers: [],
       roundId: null,
       createdAt: new Date().toISOString(),
     };
@@ -300,4 +301,31 @@ export class RoomManager implements OnModuleInit, OnModuleDestroy {
     return actor;
   }
 
+  /** 接管 AI 座位：等待态立即生效，对局中下一轮生效 */
+  async takeover(
+    idOrCode: string,
+    user: Principal,
+    seatNo: number,
+  ): Promise<{ actor: RoomActor; mode: 'immediate' | 'pending' }> {
+    const actor = this.getActor(idOrCode);
+    this.assertNotInOtherRoom(user.userId, actor.roomId);
+    const mode = await actor.takeover(user, seatNo);
+    this.bindUser(user.userId, actor.roomId);
+    return { actor, mode };
+  }
+
+  /** 房主踢人；被踢用户解除房间绑定 */
+  async kick(idOrCode: string, user: Principal, seatNo: number): Promise<RoomActor> {
+    const actor = this.getActor(idOrCode);
+    const kickedUserId = await actor.kick(user, seatNo);
+    if (kickedUserId) this.unbindUser(kickedUserId, actor.roomId);
+    return actor;
+  }
+
+  /** 房主移交 */
+  async transferOwner(idOrCode: string, user: Principal, seatNo: number): Promise<RoomActor> {
+    const actor = this.getActor(idOrCode);
+    await actor.transferOwner(user, seatNo);
+    return actor;
+  }
 }

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import type { ServerEventPayloads } from '@6chong/protocol';
 import { describeError } from '../api/errors';
+import { useAuthStore } from '../store/auth-store';
 import { useGameStore } from '../store/game-store';
 import { useRoomStore } from '../store/room-store';
 import { showToast, useUiStore } from '../store/ui-store';
@@ -187,10 +188,25 @@ export function applyServerEvent(t: string, d: unknown): void {
       break;
     }
 
-    case 'auth.kicked':
-      showToast('账号已在其它设备登录', 'error');
-      useUiStore.getState().setSessionClosed('账号已在其它设备登录');
+    case 'room.takeover.pending': {
+      const payload = d as Payload<'room.takeover.pending'>;
+      showToast(`${payload.nickname} 申请接管 ${payload.seatNo + 1} 号位，第 ${payload.effectiveRound} 轮生效`);
       break;
+    }
+
+    case 'room.owner.changed': {
+      const payload = d as Payload<'room.owner.changed'>;
+      showToast(payload.seatNo === null ? '房主已变更' : `房主已移交给 ${payload.seatNo + 1} 号位`);
+      break;
+    }
+
+    case 'auth.kicked': {
+      const payload = d as Payload<'auth.kicked'>;
+      const reason = payload.reason === 'owner_kicked' ? '你已被房主请出房间' : '账号已在其它设备登录';
+      showToast(reason, 'error');
+      useUiStore.getState().setSessionClosed(reason);
+      break;
+    }
 
     case 'error': {
       const payload = d as Payload<'error'>;
@@ -213,11 +229,13 @@ export function useRoomSession(code: string | undefined): void {
   const roomId = useRoomStore((state) => state.room?.id ?? state.snapshot?.room.id ?? null);
   const connection = useRoomStore((state) => state.connection);
   const error = useRoomStore((state) => state.error);
+  const userId = useAuthStore((state) => state.user?.id ?? null);
 
   useEffect(() => {
-    if (!code) return;
+    // 邀请链接直达时游客身份可能还在初始化，等鉴权完成再拉房间，避免首屏 401
+    if (!code || !userId) return;
     void loadByCode(code);
-  }, [code, loadByCode]);
+  }, [code, userId, loadByCode]);
 
   useEffect(() => {
     if (!roomId) return;

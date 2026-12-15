@@ -17,6 +17,8 @@ const envSchema = z.object({
   JWT_REFRESH_TTL_SEC: z.coerce.number().int().default(2_592_000),
   TURN_TIMEOUT_MS: z.coerce.number().int().default(25_000),
   TRUSTEE_AFTER_MS: z.coerce.number().int().default(20_000),
+  /** 房主离线超过该时长自动移交给最早入座的真人（PRD F2-4：60s） */
+  OWNER_TRANSFER_MS: z.coerce.number().int().default(60_000),
   ROUND_INTERVAL_MS: z.coerce.number().int().default(4000),
   FEATURE_VOICE_CHAT: z.coerce.boolean().default(false),
   ASR_PROVIDER: z.string().default('mock'),

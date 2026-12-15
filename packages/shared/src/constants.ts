@@ -2,6 +2,8 @@
 
 export const MAX_SEATS = 6;
 export const TEAM_COUNT = 2;
+/** M2 好友房开局最少真人数（其余座位由 AI 补位） */
+export const MIN_HUMANS_MULTI = 2;
 
 /** 6 副牌 = 324 张（每副 54 张，含大小王各 1）。规则未确认前作为默认占位。 */
 export const DECK_COUNT = 6;

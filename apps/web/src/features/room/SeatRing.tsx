@@ -25,6 +25,9 @@ function seatTag(seat: SeatView, started: boolean): { text: string; kind: string
     return { text: '点击入座', kind: '' };
   }
   if (seat.occupantType === 'ai') {
+    if (seat.pendingTakeover) {
+      return { text: `${seat.pendingTakeover.nickname} 待接管`, kind: 'ai' };
+    }
     return { text: `AI · ${seat.aiLevel ?? '熟练'}`, kind: 'ai' };
   }
   if (seat.trustee) return { text: '托管中', kind: 'off' };
