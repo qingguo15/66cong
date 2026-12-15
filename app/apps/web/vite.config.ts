@@ -21,6 +21,16 @@ export default defineConfig(({ mode }) => {
         '/socket.io': { target, ws: true, changeOrigin: true },
       },
     },
+    // 生产产物预览：vite preview 也不会读取 server.proxy，需要单独声明
+    preview: {
+      host: '0.0.0.0',
+      port: 4173,
+      allowedHosts: true,
+      proxy: {
+        '/api': { target, changeOrigin: true },
+        '/socket.io': { target, ws: true, changeOrigin: true },
+      },
+    },
     build: {
       outDir: 'dist',
       sourcemap: false,
