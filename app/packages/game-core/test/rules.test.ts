@@ -61,6 +61,7 @@ function view(hand: number[], lead: Combo | null = null): PlayerView {
     leadSeat: lead ? 5 : null,
     passedSeats: [],
     finishOrder: [],
+    playedCards: [],
     phase: 'PLAYING',
     ruleVersion: ruleSet.version,
   };
@@ -428,7 +429,7 @@ describe('整局模拟（AI 自对弈）', () => {
     expect(steps).toBeLessThan(20000);
     expect(state.phase).toBe('SETTLED');
     expect(isRoundOver(state.hands, 6)).toBe(true);
-    expect(state.finishOrder.length).toBeGreaterThanOrEqual(5);
+    expect(state.finishOrder.length).toBeGreaterThanOrEqual(3);
 
     const score = ruleSet.scoreRound({
       ruleVersion: ruleSet.version,

@@ -39,6 +39,7 @@ export function createRound(params: CreateRoundParams): RoundState {
     leadSeat: null,
     passedSeats: [],
     finishOrder: [],
+    playedCards: [],
     phase: 'PLAYING',
     deadlineAt: params.deadlineAt,
     seedCommit: params.seedCommit,
@@ -88,6 +89,7 @@ export function applyPlay(
     leadSeat: seatNo,
     passedSeats: [],
     finishOrder,
+    playedCards: [...(state.playedCards ?? []), ...cards],
     phase: roundOver ? 'SETTLED' : 'PLAYING',
     deadlineAt: roundOver ? null : now + ruleSet.config.turn.turnTimeoutSec * 1000,
   };

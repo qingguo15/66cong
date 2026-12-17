@@ -21,6 +21,8 @@ export type PlayerView = {
   leadSeat: number | null;
   passedSeats: number[];
   finishOrder: number[];
+  /** 本轮已公开打出的牌（所有人可见，供 AI 记牌） */
+  playedCards: CardId[];
   phase: RoundPhase;
   ruleVersion: string;
 };
@@ -37,6 +39,8 @@ export type RoundState = {
   /** 本手已「不要」的座位；领出即清空 */
   passedSeats: number[];
   finishOrder: number[];
+  /** 本轮已打出的牌：公开信息，随每次出牌累积 */
+  playedCards: CardId[];
   phase: RoundPhase;
   deadlineAt: number | null;
   seedCommit: string;

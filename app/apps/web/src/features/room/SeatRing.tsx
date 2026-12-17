@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
 import Avatar from '../../shared/ui/Avatar';
-import { formatScore } from '../../shared/ui/format';
+import { formatAiLevel, formatScore } from '../../shared/ui/format';
 import type { SeatView } from './room-model';
 
 const SEAT_POS: Record<number, [number, number]> = {
@@ -28,7 +28,7 @@ function seatTag(seat: SeatView, started: boolean): { text: string; kind: string
     if (seat.pendingTakeover) {
       return { text: `${seat.pendingTakeover.nickname} 待接管`, kind: 'ai' };
     }
-    return { text: `AI · ${seat.aiLevel ?? '熟练'}`, kind: 'ai' };
+    return { text: `AI · ${formatAiLevel(seat.aiLevel)}`, kind: 'ai' };
   }
   if (seat.trustee) return { text: '托管中', kind: 'off' };
   if (!seat.online) return { text: '重连中', kind: 'off' };

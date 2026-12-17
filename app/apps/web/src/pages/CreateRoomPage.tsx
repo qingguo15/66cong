@@ -24,8 +24,8 @@ const BASE_OPTIONS = [
 ];
 
 const AI_OPTIONS: Array<{ value: AiLevel; label: string }> = [
-  { value: 'novice', label: '新手' },
-  { value: 'skilled', label: '熟练' },
+  { value: 'novice', label: '入门' },
+  { value: 'skilled', label: '标准' },
   { value: 'master', label: '高手' },
 ];
 

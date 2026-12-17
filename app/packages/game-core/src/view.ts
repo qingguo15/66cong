@@ -19,6 +19,7 @@ export function toPlayerView(state: RoundState, seatNo: number | null): PlayerVi
     leadSeat: state.leadSeat,
     passedSeats: [...state.passedSeats],
     finishOrder: [...state.finishOrder],
+    playedCards: [...(state.playedCards ?? [])],
     phase: state.phase,
     ruleVersion: state.ruleVersion,
   };

@@ -30,6 +30,18 @@ export function initialsOf(name: string): string {
   return (plain || trimmed).slice(0, 1).toUpperCase();
 }
 
+const AI_LEVEL_LABELS: Record<string, string> = {
+  novice: '入门',
+  skilled: '标准',
+  master: '高手',
+};
+
+/** AI 难度中文名：入门 / 标准 / 高手 */
+export function formatAiLevel(level: string | null | undefined): string {
+  if (!level) return AI_LEVEL_LABELS.skilled;
+  return AI_LEVEL_LABELS[level] ?? level;
+}
+
 export function formatClock(ms: number): string {
   const totalSeconds = Math.max(0, Math.floor(ms / 1000));
   const minutes = Math.floor(totalSeconds / 60);

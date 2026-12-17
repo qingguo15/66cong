@@ -1,5 +1,5 @@
 import Avatar from '../../shared/ui/Avatar';
-import { formatScore } from '../../shared/ui/format';
+import { formatAiLevel, formatScore } from '../../shared/ui/format';
 import type { ScoreRow } from '../../shared/store/room-store';
 import { teamLabel, type SeatView } from '../room/room-model';
 
@@ -45,7 +45,7 @@ export default function TotalRanking({ seats, scores, selfSeatNo = null }: Total
             <span className="rank-info">
               <b>{seat.seatNo === selfSeatNo ? '我' : seat.nickname}</b>
               <span>
-                {seat.occupantType === 'ai' ? `AI · ${seat.aiLevel ?? '熟练'}` : '真人玩家'} ·{' '}
+                {seat.occupantType === 'ai' ? `AI · ${formatAiLevel(seat.aiLevel)}` : '真人玩家'} ·{' '}
                 {seat.displayNo} 号位 · {teamLabel(seat.team)}
               </span>
             </span>

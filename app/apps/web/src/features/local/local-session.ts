@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import type { UserDto } from '@6chong/protocol';
+import type { AiLevel } from '@6chong/game-core';
 import { LOCAL_ROOM_CODE } from '../../shared/env';
 import { useAuthStore } from '../../shared/store/auth-store';
 import { useRoomStore } from '../../shared/store/room-store';
@@ -23,14 +24,18 @@ export const LOCAL_USER: UserDto = {
 
 type ApplyEvent = (t: string, d: unknown) => void;
 
-/** 解析 `/game/LOCAL?rounds=1&fast=1&debug=1` 的单机参数 */
-function readOptions(): { plannedRounds: number; fast: boolean; debug: boolean } {
+/** 解析 `/game/LOCAL?rounds=1&fast=1&debug=1&level=master` 的单机参数 */
+function readOptions(): { plannedRounds: number; fast: boolean; debug: boolean; level: AiLevel } {
   const params = new URLSearchParams(window.location.search);
   const rounds = Number(params.get('rounds'));
+  const rawLevel = params.get('level');
+  const level: AiLevel =
+    rawLevel === 'novice' || rawLevel === 'master' ? rawLevel : 'skilled';
   return {
     plannedRounds: Number.isFinite(rounds) && rounds > 0 ? Math.floor(rounds) : 4,
     fast: params.get('fast') === '1',
     debug: params.get('debug') === '1',
+    level,
   };
 }
 

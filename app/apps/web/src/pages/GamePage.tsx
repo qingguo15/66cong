@@ -12,7 +12,7 @@ import { LOCAL_ROOM_CODE } from '../shared/env';
 import { useLocalSession } from '../features/local/local-session';
 import Icon from '../shared/ui/Icon';
 import Sheet from '../shared/ui/Sheet';
-import { formatScore } from '../shared/ui/format';
+import { formatAiLevel, formatScore } from '../shared/ui/format';
 import { bgmEngine } from '../features/bgm/audio-engine';
 import BgmSheet from '../features/bgm/BgmSheet';
 import DealOverlay from '../features/table/DealOverlay';
@@ -608,7 +608,7 @@ export default function GamePage() {
                     {seat.displayNo} 号位 · {seat.nickname}
                   </b>
                   <span>
-                    AI {seat.aiLevel ?? '熟练'} · 当前累计 {formatScore(seat.totalPoints)}
+                    AI {formatAiLevel(seat.aiLevel)} · 当前累计 {formatScore(seat.totalPoints)}
                   </span>
                 </span>
                 <span className="si-arrow">›</span>

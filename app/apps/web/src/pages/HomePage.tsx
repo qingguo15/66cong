@@ -5,8 +5,16 @@ import { api, apiErrorMessage } from '../shared/api/client';
 import { LOCAL_ROOM_CODE, OFFLINE_MODE } from '../shared/env';
 import { useAuthStore } from '../shared/store/auth-store';
 import { showToast } from '../shared/store/ui-store';
+import type { AiLevel } from '@6chong/game-core';
+import Segment from '../shared/ui/Segment';
 import Icon from '../shared/ui/Icon';
 import { formatDateTime, formatScore } from '../shared/ui/format';
+
+const AI_LEVEL_OPTIONS: Array<{ value: AiLevel; label: string }> = [
+  { value: 'novice', label: '入门' },
+  { value: 'skilled', label: '标准' },
+  { value: 'master', label: '高手' },
+];
 
 type Stats = { games: number; winRate: number | null; avgScore: number | null };
 
@@ -37,6 +45,7 @@ export default function HomePage() {
   const user = useAuthStore((state) => state.user);
   const [joinCode, setJoinCode] = useState('');
   const [busy, setBusy] = useState<'solo' | 'join' | null>(null);
+  const [soloLevel, setSoloLevel] = useState<AiLevel>('skilled');
   const [recent, setRecent] = useState<MatchSummaryDto[]>([]);
   const [stats, setStats] = useState<Stats>({ games: 0, winRate: null, avgScore: null });
 
@@ -58,7 +67,7 @@ export default function HomePage() {
 
   /** 单机模式：规则引擎、AI、结算全部在浏览器本地运行，不请求后端 */
   const startSolo = (): void => {
-    navigate(`/game/${LOCAL_ROOM_CODE}`);
+    navigate(`/game/${LOCAL_ROOM_CODE}?level=${soloLevel}`);
   };
 
   const joinRoom = async (): Promise<void> => {
@@ -88,6 +97,16 @@ export default function HomePage() {
             6<span>冲</span>
           </div>
           <div className="brand-sub">AI 陪打 · 好友房 · 多轮记分</div>
+        </div>
+
+        <div className="solo-level">
+          <span>单机 AI 难度</span>
+          <Segment
+            options={AI_LEVEL_OPTIONS}
+            value={soloLevel}
+            onChange={setSoloLevel}
+            ariaLabel="单机 AI 难度"
+          />
         </div>
 
         <button type="button" className="mode-card" onClick={startSolo}>

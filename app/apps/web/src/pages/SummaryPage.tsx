@@ -9,7 +9,7 @@ import { useRoomSession } from '../shared/ws/use-room-session';
 import { LOCAL_ROOM_CODE } from '../shared/env';
 import { getRealtimeClient } from '../shared/ws/realtime-client';
 import Avatar from '../shared/ui/Avatar';
-import { formatScore } from '../shared/ui/format';
+import { formatAiLevel, formatScore } from '../shared/ui/format';
 import { teamLabel, toSeatViews } from '../features/room/room-model';
 
 export default function SummaryPage() {
@@ -110,7 +110,7 @@ export default function SummaryPage() {
               <span className="rank-info">
                 <b>{seat.isMe ? '我' : seat.nickname}</b>
                 <span>
-                  {seat.occupantType === 'ai' ? `AI · ${seat.aiLevel ?? '熟练'}` : '真人玩家'} ·{' '}
+                  {seat.occupantType === 'ai' ? `AI · ${formatAiLevel(seat.aiLevel)}` : '真人玩家'} ·{' '}
                   {teamLabel(seat.team)}
                 </span>
               </span>

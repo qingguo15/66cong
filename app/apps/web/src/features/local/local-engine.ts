@@ -24,6 +24,8 @@ const PLAYER_COUNT = 6;
 export type LocalOptions = {
   plannedRounds?: number;
   baseScore?: number;
+  /** 单机 AI 难度（默认标准） */
+  level?: AiLevel;
   /** 自动化验证用：极短 AI 延时与超时，快速跑完整局 */
   fast?: boolean;
   debug?: boolean;
@@ -32,7 +34,6 @@ export type LocalOptions = {
 type LocalSeat = {
   seatNo: number;
   nickname: string;
-  level: AiLevel;
 };
 
 export type LocalStats = {
@@ -53,11 +54,11 @@ export type LocalStats = {
 };
 
 const AI_SEATS: LocalSeat[] = [
-  { seatNo: 1, nickname: 'AI·小六', level: 'skilled' },
-  { seatNo: 2, nickname: 'AI·青禾', level: 'novice' },
-  { seatNo: 3, nickname: 'AI·石头', level: 'master' },
-  { seatNo: 4, nickname: 'AI·小六', level: 'skilled' },
-  { seatNo: 5, nickname: 'AI·青禾', level: 'novice' },
+  { seatNo: 1, nickname: 'AI·小六' },
+  { seatNo: 2, nickname: 'AI·青禾' },
+  { seatNo: 3, nickname: 'AI·石头' },
+  { seatNo: 4, nickname: 'AI·小六' },
+  { seatNo: 5, nickname: 'AI·青禾' },
 ];
 
 type Emit = (t: string, d: unknown) => void;
@@ -73,6 +74,7 @@ export class LocalEngine {
   private readonly matchId = `local-${Date.now().toString(36)}`;
   private readonly plannedRounds: number;
   private readonly baseScore: number;
+  private readonly aiLevel: AiLevel;
   private readonly fast: boolean;
   private readonly seed = randomSeed();
   private seq = 0;
@@ -111,6 +113,7 @@ export class LocalEngine {
     });
     this.plannedRounds = Math.max(1, Math.min(20, options.plannedRounds ?? 4));
     this.baseScore = options.baseScore ?? 1;
+    this.aiLevel = options.level ?? 'skilled';
   }
 
   start(): void {
@@ -282,8 +285,7 @@ export class LocalEngine {
     const seatNo = this.round.turnSeat;
     if (seatNo === null) return;
     if (seatNo !== 0) {
-      const level = AI_SEATS.find((seat) => seat.seatNo === seatNo)?.level ?? 'skilled';
-      const delay = this.fast ? 30 : Math.max(350, aiThinkDelayMs(level));
+      const delay = this.fast ? 30 : Math.max(350, aiThinkDelayMs(this.aiLevel));
       this.timer = setTimeout(() => this.aiAct(seatNo), delay);
     } else {
       this.timer = setTimeout(() => this.humanTimeout(), this.humanTimeoutMs());
@@ -293,8 +295,7 @@ export class LocalEngine {
   private aiAct(seatNo: number): void {
     if (this.disposed || !this.round || this.round.phase !== 'PLAYING') return;
     if (this.round.turnSeat !== seatNo) return;
-    const level = AI_SEATS.find((seat) => seat.seatNo === seatNo)?.level ?? 'skilled';
-    const decision = decideMove(toPlayerView(this.round, seatNo), this.ruleSet, level);
+    const decision = decideMove(toPlayerView(this.round, seatNo), this.ruleSet, this.aiLevel);
     if (decision.cards.length > 0) {
       const result = applyPlay(this.round, seatNo, decision.cards, this.ruleSet, Date.now());
       if (result.ok) {
@@ -436,7 +437,7 @@ export class LocalEngine {
         isBench: false,
         totalPoints: this.scores[seatNo] ?? 0,
         handCount: this.round?.hands[seatNo]?.length ?? null,
-        aiLevel: seatNo === 0 ? null : (ai?.level ?? 'skilled'),
+        aiLevel: seatNo === 0 ? null : this.aiLevel,
         pendingTakeover: null,
       };
     });

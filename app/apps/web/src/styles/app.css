@@ -5041,3 +5041,19 @@ button,input,textarea {
     padding: 3px 10px;
   }
 }
+
+/* ---------- 首页：单机 AI 难度选择 ---------- */
+.solo-level {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-10);
+  margin: 0 2px var(--space-10);
+  font-size: 11px;
+  letter-spacing: .5px;
+  color: rgb(var(--rgb-ink) / 0.55);
+}
+
+.solo-level .segment {
+  flex: 0 0 auto;
+}
