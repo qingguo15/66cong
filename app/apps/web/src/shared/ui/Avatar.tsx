@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
-import { avatarColors, initialsOf } from './format';
+import { avatarColors, avatarGlyph } from './format';
 
 type AvatarProps = {
   name: string;
@@ -29,7 +29,7 @@ export default function Avatar({ name, ai = false, me = false, size = 48, badge,
 
   return (
     <span className={`avatar${ai ? ' ai' : ''}${me ? ' me' : ''}${className ? ` ${className}` : ''}`} style={style}>
-      {initialsOf(name)}
+      {avatarGlyph(name)}
       {badge}
     </span>
   );

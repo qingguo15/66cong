@@ -1,48 +1,40 @@
 import type { AiProfileDto } from '@6chong/protocol';
-import type { AiLevel } from '@6chong/game-core';
+import { AI_ROSTER, type AiLevel } from '@6chong/game-core';
 
 export type AiProfile = AiProfileDto & { level: AiLevel; persona: string };
 
-/** AI 人设（E5）。难度映射到 AI 决策强度；LLM 桌聊仅用 persona，不接触手牌。 */
-export const AI_PROFILES: AiProfile[] = [
-  {
-    id: '11111111-1111-4111-8111-111111111101',
-    code: 'xiaoliu',
-    name: 'AI·小六',
-    difficulty: 'normal',
-    level: 'skilled',
-    avatarUrl: null,
-    persona: '沉稳的东北牌搭子，话少，偶尔提醒队友别急。',
-  },
-  {
-    id: '11111111-1111-4111-8111-111111111102',
-    code: 'qinghe',
-    name: 'AI·青禾',
-    difficulty: 'easy',
-    level: 'novice',
-    avatarUrl: null,
-    persona: '新手，喜欢问“这手能出吗”，语气轻松。',
-  },
-  {
-    id: '11111111-1111-4111-8111-111111111103',
-    code: 'shitou',
-    name: 'AI·石头',
-    difficulty: 'hard',
-    level: 'master',
-    avatarUrl: null,
-    persona: '老手，出牌快，偶尔点评残局。',
-  },
-];
+/**
+ * AI 人设（E5）：名字/头像来自 @6chong/game-core 的公共人设池，与单机共用。
+ * 难度映射到 AI 决策强度；LLM 桌聊仅用 persona，不接触手牌。
+ */
+const DIFFICULTY: Record<AiLevel, AiProfileDto['difficulty']> = {
+  novice: 'easy',
+  skilled: 'normal',
+  master: 'hard',
+};
+
+export const AI_PROFILES: AiProfile[] = AI_ROSTER.map((entry) => ({
+  id: entry.id,
+  code: entry.code,
+  name: entry.name,
+  difficulty: DIFFICULTY[entry.level],
+  level: entry.level,
+  avatarUrl: null,
+  persona: entry.persona,
+}));
 
 export function aiProfileById(id: string | null | undefined): AiProfile | null {
   if (!id) return null;
   return AI_PROFILES.find((profile) => profile.id === id) ?? null;
 }
 
+/** 取一个未被本局占用的 AI 人设，保证同桌不重名。 */
 export function aiProfileByLevel(level: AiLevel, usedIds: string[] = []): AiProfile {
-  const preferred = AI_PROFILES.filter((p) => p.level === level);
-  const pool = preferred.length > 0 ? preferred : AI_PROFILES;
-  return pool.find((p) => !usedIds.includes(p.id)) ?? pool[0];
+  const preferred = AI_PROFILES.filter((profile) => profile.level === level);
+  const unusedPreferred = preferred.find((profile) => !usedIds.includes(profile.id));
+  if (unusedPreferred) return unusedPreferred;
+  const unusedAny = AI_PROFILES.find((profile) => !usedIds.includes(profile.id));
+  return unusedAny ?? preferred[0] ?? AI_PROFILES[0];
 }
 
 export function toAiProfileDto(profile: AiProfile): AiProfileDto {

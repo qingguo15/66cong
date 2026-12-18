@@ -489,15 +489,19 @@ export class RoomActor {
         const used = this.state.seats
           .filter((s) => s.occupantType === 'ai' && s.aiProfileId)
           .map((s) => s.aiProfileId as string);
+        // 指定了档案就用指定档案，但同桌不能重名；被占用时自动换一个未使用的
+        const requested = aiProfileById(profileId);
         const profile =
-          aiProfileById(profileId) ?? aiProfileByLevel(this.state.config.aiLevel as AiLevel, used);
+          requested && !used.includes(requested.id)
+            ? requested
+            : aiProfileByLevel(this.state.config.aiLevel as AiLevel, used);
         this.state.seats[seatNo] = {
           ...seat,
           occupantType: 'ai',
           aiProfileId: profile.id,
           nickname: profile.name,
           avatarUrl: profile.avatarUrl,
-          aiLevel: profile.difficulty,
+          aiLevel: profile.level,
           ready: true,
           online: true,
           trustee: false,
@@ -1142,15 +1146,17 @@ export class RoomActor {
     const used = this.state.seats
       .filter((item) => item.occupantType === 'ai' && item.aiProfileId)
       .map((item) => item.aiProfileId as string);
+    const own = aiProfileById(seat.aiProfileId ?? undefined);
     const profile =
-      aiProfileById(seat.aiProfileId ?? undefined) ??
-      aiProfileByLevel(this.state.config.aiLevel as AiLevel, used);
+      own && !used.includes(own.id)
+        ? own
+        : aiProfileByLevel(this.state.config.aiLevel as AiLevel, used);
     seat.occupantType = 'ai';
     seat.userId = null;
     seat.aiProfileId = profile.id;
     seat.nickname = profile.name;
     seat.avatarUrl = profile.avatarUrl;
-    seat.aiLevel = profile.difficulty;
+    seat.aiLevel = profile.level;
     seat.ready = true;
     seat.online = true;
     seat.trustee = false;

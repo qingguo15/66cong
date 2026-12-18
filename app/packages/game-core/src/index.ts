@@ -7,5 +7,6 @@ export * from './engine';
 export * from './scoring';
 export * from './rules';
 export * from './ai';
+export * from './ai-roster';
 export * from './rule-sets/registry';
 export { createShenyangLiuchongRuleSet } from './rule-sets/shenyang-liuchong';

@@ -8,8 +8,10 @@ import {
   decideFirstLead,
   decideMove,
   dealRound,
+  pickAiRoster,
   toPlayerView,
   type AiLevel,
+  type AiRosterEntry,
   type MarkedCard,
   type RoundState,
   type RuleSet,
@@ -31,11 +33,6 @@ export type LocalOptions = {
   debug?: boolean;
 };
 
-type LocalSeat = {
-  seatNo: number;
-  nickname: string;
-};
-
 export type LocalStats = {
   roundNo: number;
   status: string;
@@ -53,14 +50,6 @@ export type LocalStats = {
   finished: boolean;
 };
 
-const AI_SEATS: LocalSeat[] = [
-  { seatNo: 1, nickname: 'AI·小六' },
-  { seatNo: 2, nickname: 'AI·青禾' },
-  { seatNo: 3, nickname: 'AI·石头' },
-  { seatNo: 4, nickname: 'AI·小六' },
-  { seatNo: 5, nickname: 'AI·青禾' },
-];
-
 type Emit = (t: string, d: unknown) => void;
 
 /**
@@ -75,6 +64,8 @@ export class LocalEngine {
   private readonly plannedRounds: number;
   private readonly baseScore: number;
   private readonly aiLevel: AiLevel;
+  /** 本局 AI 人设：每局随机抽取、同桌不重名，名字/头像/难度都从这里来 */
+  private readonly aiProfiles: AiRosterEntry[];
   private readonly fast: boolean;
   private readonly seed = randomSeed();
   private seq = 0;
@@ -114,6 +105,7 @@ export class LocalEngine {
     this.plannedRounds = Math.max(1, Math.min(20, options.plannedRounds ?? 4));
     this.baseScore = options.baseScore ?? 1;
     this.aiLevel = options.level ?? 'skilled';
+    this.aiProfiles = pickAiRoster(PLAYER_COUNT - 1, this.aiLevel);
   }
 
   start(): void {
@@ -422,13 +414,13 @@ export class LocalEngine {
 
   snapshot(): SnapshotDto {
     const seats = Array.from({ length: PLAYER_COUNT }, (_, seatNo) => {
-      const ai = AI_SEATS.find((item) => item.seatNo === seatNo);
+      const ai = seatNo === 0 ? null : this.aiProfiles[seatNo - 1];
       return {
         seatNo,
         team: seatNo % 2,
         occupantType: (seatNo === 0 ? 'human' : 'ai') as 'human' | 'ai',
         userId: seatNo === 0 ? LOCAL_USER_ID : `local-ai-${seatNo}`,
-        nickname: seatNo === 0 ? LOCAL_USER_NAME : (ai?.nickname ?? `AI·${seatNo}`),
+        nickname: seatNo === 0 ? LOCAL_USER_NAME : (ai?.name ?? `电脑${seatNo}`),
         avatarUrl: null,
         ready: true,
         online: true,

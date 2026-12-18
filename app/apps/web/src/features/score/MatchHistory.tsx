@@ -3,7 +3,7 @@ import type { MatchScoreDto, MatchSummaryDto, RoundDto } from '@6chong/protocol'
 import { api } from '../../shared/api/client';
 import { describeError } from '../../shared/api/errors';
 import { useAuthStore } from '../../shared/store/auth-store';
-import { formatDateTime, formatScore, initialsOf } from '../../shared/ui/format';
+import { avatarGlyph, formatDateTime, formatScore } from '../../shared/ui/format';
 import RoundMatrix, { type MatrixSeat } from './RoundMatrix';
 
 type MatchHistoryProps = {
@@ -194,7 +194,7 @@ export default function MatchHistory({
                 <span className="hi-players">
                   {match.players.slice(0, 5).map((player) => (
                     <i key={player.seatNo} className={player.isAi ? 'ai' : ''}>
-                      {initialsOf(player.nickname)}
+                      {avatarGlyph(player.nickname)}
                     </i>
                   ))}
                   {match.players.length > 5 ? <i className="more">…</i> : null}

@@ -1,5 +1,7 @@
 /** 展示层格式化：只做文案与配色，不参与任何规则/算分。 */
 
+import { aiAvatarOf } from '@6chong/game-core';
+
 export function formatScore(value: number): string {
   if (!Number.isFinite(value) || value === 0) return '0';
   return value > 0 ? `+${value}` : String(value);
@@ -21,6 +23,11 @@ export function avatarColors(seed: string): { c1: string; c2: string } {
   }
   const [c1, c2] = PALETTE[hash % PALETTE.length];
   return { c1, c2 };
+}
+
+/** 头像字形：AI 人设名用专属头像，其他人用首字。 */
+export function avatarGlyph(name: string): string {
+  return aiAvatarOf(name) ?? initialsOf(name);
 }
 
 export function initialsOf(name: string): string {
