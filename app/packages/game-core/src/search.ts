@@ -514,16 +514,20 @@ export function decideBySearch(
       if (counts[r] >= 2 && counts[r] - used[r] === 1) breaking = true;
     }
     if (used[rankIndex] < combo.count) wildSub = true;
-    const partial = combo.count > 1 && combo.count < counts[rankIndex];
-    // 「赢了这手」或「走完」时允许拆组，其余情况在候选里直接淘汰（还有别的干净走法时）
-    const allowed = combo.count === hand.length || isUnbeatable(combo);
+    // 「部分出组」只针对领出：跟牌的张数由上一手决定，不能算结构矛盾
+    const partial = leading && combo.count > 1 && combo.count < counts[rankIndex];
+    const finishing = combo.count === hand.length;
+    // 拆组只在「赢了这手」或「走完」时允许；
+    // 领出时用活牌凑张数、部分出组也算结构矛盾（跟牌张数由上一手决定，凑活牌是常规操作）
+    const structural = breaking || (leading && (wildSub || partial));
+    const allowed = finishing || isUnbeatable(combo);
 
     candidates.push({
       combo,
       cards,
       prior: movePrior(combo, cards, counts, leading),
       penalty: movePenalty(combo, cards, counts, hand.length, leading, oppMin, hasNonControlOption),
-      violation: !allowed && (breaking || wildSub || partial),
+      violation: !allowed && structural,
     });
   };
 

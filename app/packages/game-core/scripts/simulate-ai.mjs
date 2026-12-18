@@ -15,7 +15,9 @@ const {
   decideHeuristic,
   applyPlay,
   applyPass,
+  pickCardsForCombo,
   rankOf,
+  RANKS,
 } = core;
 
 /**
@@ -28,6 +30,7 @@ const {
 
 const PLAYER_COUNT = 6;
 const ruleSet = createShenyangLiuchongRuleSet();
+const WILD_RANKS = ruleSet.config.ranks.wildRanks;
 const CONTROL = new Set(['BJ', 'SJ', '3', '2']);
 
 const GAMES = Number(process.argv.find((arg) => arg.startsWith('--games='))?.split('=')[1] ?? 200);
@@ -96,6 +99,22 @@ function rankCounts(hand) {
   return map;
 }
 
+/** 这一手是不是「无人能压」（只看公开信息：已出牌 + 自己手牌） */
+function isUnbeatable(view, combo) {
+  if (!combo) return false;
+  const decks = ruleSet.config.deck.decks;
+  const jokers = (ruleSet.config.deck.jokersPerDeck ?? 2) * decks;
+  const played = rankCounts(view.playedCards);
+  const mine = rankCounts(view.hand);
+  const index = RANKS.indexOf(combo.rank);
+  for (let r = 0; r < index; r += 1) {
+    const total = r <= 1 ? jokers : decks * 4;
+    const remain = total - (mine.get(RANKS[r]) ?? 0) - (played.get(RANKS[r]) ?? 0);
+    if (remain >= combo.count) return false;
+  }
+  return true;
+}
+
 function minOpponentCount(view, seat) {
   const team = ruleSet.seatTeam(seat);
   let min = Number.MAX_SAFE_INTEGER;
@@ -160,7 +179,21 @@ function simulateGame(gameNo, policyA, policyB, statsByLevel, lastLeadSize, foll
       const used = rankCounts(decision.cards);
       const remaining = view.hand.length - decision.cards.length;
 
-      // 1) 拆散同点数整组：出完后该点数只剩 1 张
+      const legalMoves = ruleSet.enumerateMoves(view);
+      // 「如果换成这一手」会不会拆整组 / 用活牌顶替（用于区分必要与可避免）
+      const flagsOf = (combo) => {
+        const cards = pickCardsForCombo(view.hand, combo, WILD_RANKS);
+        const usedCounts = rankCounts(cards);
+        let breaking = false;
+        for (const [rank, count] of usedCounts) {
+          const total = before.get(rank) ?? 0;
+          if (total >= 2 && total - count === 1) breaking = true;
+        }
+        const wildSub = cards.some((card) => rankOf(card) !== combo.rank);
+        return { breaking, wildSub };
+      };
+
+      // 1) 拆散同点数整组：出完后该点数只剩 1 张；没有别的走法可避免时算「必要拆组」
       let broke = false;
       for (const [rank, usedCount] of used) {
         const total = before.get(rank) ?? 0;
@@ -168,7 +201,10 @@ function simulateGame(gameNo, policyA, policyB, statsByLevel, lastLeadSize, foll
       }
       if (broke) {
         stat.breaks += 1;
-        if (remaining === 0) stat.breakNecessary += 1;
+        // 必要：走完手牌 / 这一手无人能压 / 没有别的「不拆组」出法
+        const justified = remaining === 0 || isUnbeatable(view, decision.combo);
+        const avoidable = legalMoves.some((move) => !flagsOf(move).breaking);
+        if (justified || !avoidable) stat.breakNecessary += 1;
       }
 
       // 2) 过早消耗控制牌（王 / 3 / 2）
@@ -176,7 +212,6 @@ function simulateGame(gameNo, policyA, policyB, statsByLevel, lastLeadSize, foll
       for (const card of decision.cards) {
         if (CONTROL.has(rankOf(card))) controlUsed += 1;
       }
-      const legalMoves = ruleSet.enumerateMoves(view);
       const hasNonControlOption = legalMoves.some((move) => !CONTROL.has(move.rank));
       if (controlUsed > 0 && remaining > 0 && minOpponentCount(view, seat) > 2 && hasNonControlOption) {
         stat.earlyControl += 1;
@@ -193,22 +228,15 @@ function simulateGame(gameNo, policyA, policyB, statsByLevel, lastLeadSize, foll
 
       // 4) 领出异常：明明有「干净」的领出选择，却拆整组或用活牌凑张数
       if (leading) {
-        let wildSub = false;
-        let breakingLead = false;
-        for (const [rank, usedCount] of used) {
-          if ((before.get(rank) ?? 0) >= 2 && (before.get(rank) ?? 0) - usedCount === 1) {
-            breakingLead = true;
-          }
-        }
-        for (const card of decision.cards) {
-          const rank = rankOf(card);
-          if (rank !== (decision.combo?.rank ?? rank) && CONTROL.has(rank)) wildSub = true;
-        }
+        const chosen = flagsOf(decision.combo);
         const cleanAlternative = legalMoves.some((move) => {
-          const total = before.get(move.rank) ?? 0;
-          return move.count === 1 ? total === 1 : move.count >= total;
+          const flags = flagsOf(move);
+          return !flags.breaking && !flags.wildSub;
         });
-        if (remaining > 0 && cleanAlternative && (breakingLead || wildSub)) stat.weirdLead += 1;
+        const justified = remaining === 0 || isUnbeatable(view, decision.combo);
+        if (!justified && cleanAlternative && (chosen.breaking || chosen.wildSub)) {
+          stat.weirdLead += 1;
+        }
 
         // 5) 节奏波动：手牌结构几乎没变（中间没跟出几张），领出张数却逆势变大 ≥ 3
         const prev = lastLeadSize.get(seat);
