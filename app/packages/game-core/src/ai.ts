@@ -1,6 +1,7 @@
 import { RANKS, groupCardsByRank, isJokerRank, rankOf, rankStrength, type Rank } from './cards';
 import { pickCardsForCombo, type Combo } from './moves';
 import type { RuleSet } from './rules';
+import { decideBySearch } from './search';
 import type { AiLevel, PlayerView } from './types';
 
 /**
@@ -8,8 +9,9 @@ import type { AiLevel, PlayerView } from './types';
  * 不接触任何暗牌。难度只影响决策，不改规则。
  *
  *  - 入门 novice：合法即可，多出单张陪练；
- *  - 标准 skilled：领出优先整组长牌，跟牌用能压住的最小一组，不做记牌；
- *  - 高手 master：在标准上加记牌（已出牌推断剩余）、一次走完、队友让牌与对手拦截。
+ *  - 标准 skilled：启发式 + 硬约束（不拆整组、不早甩王/3/2、不压队友）；
+ *  - 高手 master：确定化采样 + 向前推演搜索（见 search.ts），按整队胜负/道值/剩余牌差选点，
+ *    超预算或数据不自洽时回退到启发式。
  *
  * 配合硬约束：队友持有牌权时不压（所有难度一致），避免同队互相拆台。
  */
@@ -22,6 +24,22 @@ const PASS: AiDecision = { combo: null, cards: [] };
 type Group = { rank: Rank; count: number; first: number };
 
 export function decideMove(
+  view: PlayerView,
+  ruleSet: RuleSet,
+  level: AiLevel,
+  rng: () => number = Math.random,
+): AiDecision {
+  const fallback = decideHeuristic(view, ruleSet, level, rng);
+  if (level !== 'master') return fallback;
+  // 配合硬约束：队友持有牌权 / 无牌可压 → 直接过，搜索不得翻案
+  if (view.leadCombo !== null && fallback.cards.length === 0) return fallback;
+  // 高手档：搜索式决策；搜索不可用（超时/数据异常）时用启发式兜底
+  const searched = decideBySearch(view, ruleSet, rng, { fallback });
+  return searched ?? fallback;
+}
+
+/** 启发式决策（标准/入门档本体，同时作为高手档的兜底与候选）。 */
+export function decideHeuristic(
   view: PlayerView,
   ruleSet: RuleSet,
   level: AiLevel,
@@ -106,8 +124,10 @@ function leadMove(
   const mateMin = minCount(teammateCounts(view, ruleSet));
 
   if (level === 'skilled') {
-    // 标准档：长组优先，同长度按手牌花色顺序，不做牌力取舍
-    return resolve(view, ruleSet, standardLead(usable, true), wildRanks);
+    // 标准档硬约束：手里还有非控制牌可领时，不先甩王和 3、2；整组领出不拆牌
+    const safeGroups = usable.filter((group) => !CONTROL_RANKS.includes(group.rank));
+    const leadPool = safeGroups.length > 0 ? safeGroups : usable;
+    return resolve(view, ruleSet, standardLead(leadPool, true), wildRanks);
   }
 
   // 高手：队友快走完且比对手更接近出完 → 先出孤立小牌，把出牌机会留给队友
@@ -158,11 +178,12 @@ function followMove(
   groups: Group[],
 ): AiDecision {
   const counts = new Map(groups.map((group) => [group.rank, group.count] as const));
-  const scored: Array<{ combo: Combo; cards: number[]; cost: number }> = [];
+  const scored: Array<{ combo: Combo; cards: number[]; cost: number; breaks: boolean }> = [];
   for (const combo of moves) {
     const cards = pickCardsForCombo(view.hand, combo, wildRanks);
     if (cards.length !== combo.count) continue;
-    scored.push({ combo, cards, cost: followCost(combo, cards, counts, wildRanks) });
+    const priced = followCost(combo, cards, counts, wildRanks);
+    scored.push({ combo, cards, cost: priced.cost, breaks: priced.breaks });
   }
   if (scored.length === 0) return PASS;
 
@@ -187,7 +208,8 @@ function followMove(
     }
   }
 
-  scored.sort((a, b) => a.cost - b.cost);
+  // 标准/入门：先保整组（有不拆组的压法就不拆），再比代价
+  scored.sort((a, b) => Number(a.breaks) - Number(b.breaks) || a.cost - b.cost);
   return { combo: scored[0].combo, cards: scored[0].cards };
 }
 
@@ -197,8 +219,9 @@ function followCost(
   cards: number[],
   counts: Map<Rank, number>,
   wildRanks: readonly Rank[],
-): number {
+): { cost: number; breaks: boolean } {
   let cost = rankStrength(combo.rank) * 10;
+  let breaks = false;
   const used = new Map<Rank, number>();
   for (const card of cards) {
     const rank = rankOf(card);
@@ -207,10 +230,13 @@ function followCost(
   }
   for (const [rank, usedCount] of used) {
     const before = counts.get(rank) ?? 0;
-    if (before >= 2 && before - usedCount === 1) cost += 22;
+    if (before >= 2 && before - usedCount === 1) {
+      cost += 22;
+      breaks = true;
+    }
   }
   if (CONTROL_RANKS.includes(combo.rank)) cost += 18;
-  return cost;
+  return { cost, breaks };
 }
 
 /* ------------------------------ 工具 ------------------------------ */
