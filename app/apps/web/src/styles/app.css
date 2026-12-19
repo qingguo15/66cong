@@ -5057,3 +5057,236 @@ button,input,textarea {
 .solo-level .segment {
   flex: 0 0 auto;
 }
+
+/* =========================================================
+   横屏优先：手机横屏去掉机身外框、牌桌吃满、手牌一行更长
+   （安卓包已锁 sensorLandscape；桌面宽屏仍走 ≥900px 的自适应）
+   ========================================================= */
+@media (orientation: landscape) and (max-height: 540px) and (max-width: 1000px) {
+  .stage,
+  .app-stage {
+    padding: 0;
+    gap: 0;
+  }
+
+  .phone:has(.page-game) {
+    width: 100vw;
+    height: 100vh;
+    border-radius: 0;
+    box-shadow: none;
+    margin: 0;
+    transform: none;
+  }
+
+  .phone:has(.page-game)::after,
+  .phone:has(.page-game) .notch,
+  .phone:has(.page-game) .statusbar {
+    display: none;
+  }
+
+  .phone:has(.page-game) .viewport {
+    top: 0;
+  }
+
+  /* 座位条浮在牌桌上沿，牌桌从屏幕顶端铺到下巴 */
+  .page-game .g-top {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 6;
+    padding: 2px 10px 0;
+    pointer-events: none;
+  }
+
+  .page-game .g-top .opp,
+  .page-game .g-top .opp * {
+    pointer-events: auto;
+  }
+
+  .page-game .g-meta {
+    display: none;
+  }
+
+  .page-game .g-opps {
+    gap: 6px;
+  }
+
+  .page-game .g-opps .opp {
+    padding: 4px 3px 2px;
+    border-radius: 12px;
+  }
+
+  .page-game .g-opps .opp-ava {
+    width: 38px !important;
+    height: 38px !important;
+    font-size: 14px !important;
+  }
+
+  .page-game .g-opps .opp-name {
+    font-size: 9.5px;
+    padding: 1px 3px;
+  }
+
+  .page-game .g-opps .opp-cards,
+  .page-game .g-opps .opp-score {
+    font-size: 9px;
+  }
+
+  .page-game .g-opps .opp-turn {
+    top: -12px;
+    font-size: 8.5px;
+    padding: 1px 6px;
+  }
+
+  .page-game .g-opps .opp-tag {
+    font-size: 8px;
+  }
+
+  .page-game .g-felt {
+    inset: 0 10px;
+    border-radius: 0 0 22px 22px;
+  }
+
+  .page-game .g-turn {
+    top: auto;
+    bottom: 6px;
+    font-size: 9.5px;
+  }
+
+  .page-game .g-pile {
+    width: 360px;
+    min-height: 60px;
+  }
+
+  .page-game .g-pile .card {
+    width: 36px;
+    height: 52px;
+  }
+
+  .page-game .g-timer {
+    width: 38px;
+    height: 38px;
+    font-size: 13px;
+    right: 16px;
+    bottom: 8px;
+  }
+
+  .page-game .g-rail {
+    top: auto;
+    bottom: 142px;
+    left: 8px;
+    flex-direction: row;
+    gap: 6px;
+  }
+
+  .page-game .rail-btn {
+    width: 30px;
+    height: 30px;
+    border-radius: 10px;
+  }
+
+  /* 手牌区压高度，但整行更宽（844 宽下 15 组也不挤） */
+  .page-game .g-me {
+    height: auto;
+    border-radius: 14px 14px 0 0;
+  }
+
+  .page-game .g-me-row {
+    padding: 4px 12px 0;
+    font-size: 9px;
+  }
+
+  .page-game .hand.single {
+    height: 78px;
+    padding: 8px 10px 2px;
+  }
+
+  .page-game .hand.single .card {
+    width: 46px;
+    height: 66px;
+  }
+
+  .page-game .g-actions {
+    padding: 2px 12px 6px;
+    gap: 8px;
+  }
+
+  .page-game .g-actions .btn-primary,
+  .page-game .g-actions .btn-ghost {
+    height: 34px;
+    font-size: 13px;
+  }
+}
+
+/* ---------- 竖屏兜底：请横屏体验（可继续竖屏） ---------- */
+.rotate-hint {
+  display: none;
+}
+
+@media (orientation: portrait) and (max-width: 560px) {
+  .rotate-hint {
+    position: absolute;
+    inset: 0;
+    z-index: 85;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 28px;
+    text-align: center;
+    color: var(--ink);
+    background: radial-gradient(420px 320px at 50% 40%, rgb(var(--rgb-emerald-41) / 0.55), transparent 70%),
+      rgba(4, 20, 12, 0.94);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+  }
+
+  .rotate-hint.off {
+    display: none;
+  }
+
+  .rotate-glyph {
+    font-size: 44px;
+    line-height: 1;
+    color: var(--gold);
+    animation: rotateHint 2.6s ease-in-out infinite;
+  }
+
+  .rotate-hint b {
+    font-family: var(--serif);
+    font-size: 20px;
+    letter-spacing: 1px;
+  }
+
+  .rotate-hint em {
+    font-style: normal;
+    font-size: 12px;
+    color: rgb(var(--rgb-ink) / 0.6);
+    letter-spacing: 0.5px;
+  }
+
+  .rotate-skip {
+    margin-top: 8px;
+    padding: 8px 18px;
+    border-radius: 999px;
+    font-size: 12px;
+    letter-spacing: 0.5px;
+    color: var(--gold-hi);
+    background: rgb(var(--rgb-gold) / 0.1);
+    border: 1px solid rgb(var(--rgb-gold) / 0.4);
+    cursor: pointer;
+  }
+}
+
+@keyframes rotateHint {
+  0%,
+  55% {
+    transform: rotate(0deg);
+  }
+  80%,
+  100% {
+    transform: rotate(90deg);
+  }
+}

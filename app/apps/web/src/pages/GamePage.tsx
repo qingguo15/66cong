@@ -64,6 +64,8 @@ export default function GamePage() {
   const [takeoverBusy, setTakeoverBusy] = useState(false);
   const [exitArmed, setExitArmed] = useState(false);
   const [openGroup, setOpenGroup] = useState<string | null>(null);
+  // 竖屏提示：安卓包已锁横屏，这里只兜底手机浏览器竖屏访问
+  const [rotateHint, setRotateHint] = useState(true);
 
   const seats = useMemo(
     () => toSeatViews(room, snapshot, user?.id ?? null),
@@ -448,6 +450,17 @@ export default function GamePage() {
         </button>
         <button type="button" className="rail-btn" title="更多" onClick={() => setMenuOpen(true)}>
           <Icon name="gear" />
+        </button>
+      </div>
+
+      <div className={`rotate-hint${rotateHint ? '' : ' off'}`} role="status">
+        <span className="rotate-glyph" aria-hidden="true">
+          ⟳
+        </span>
+        <b>请横屏体验</b>
+        <em>横屏后牌桌铺满、手牌一行更开阔</em>
+        <button type="button" className="rotate-skip" onClick={() => setRotateHint(false)}>
+          继续竖屏
         </button>
       </div>
 

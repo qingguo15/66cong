@@ -4,23 +4,10 @@
  * 活牌（王/3/2 向下顶替）的有效点数由服务端换算，前端不做任何规则判断。
  */
 
-export const RANK_LABELS = [
-  'BJ',
-  'SJ',
-  '3',
-  '2',
-  'A',
-  'K',
-  'Q',
-  'J',
-  '10',
-  '9',
-  '8',
-  '7',
-  '6',
-  '5',
-  '4',
-] as const;
+import { RANKS } from '@6chong/game-core';
+
+/** 展示顺序直接取自规则引擎的 RANKS（大王 > 小王 > 3 > 2 > A … > 4），避免两处顺序漂移。 */
+export const RANK_LABELS = RANKS;
 
 export const SUIT_SYMBOLS = ['♠', '♥', '♦', '♣'] as const;
 
