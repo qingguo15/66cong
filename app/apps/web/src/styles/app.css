@@ -5095,7 +5095,7 @@ button,input,textarea {
     left: 0;
     right: 0;
     z-index: 6;
-    padding: 2px 10px 0;
+    padding: 2px max(10px, env(safe-area-inset-right)) 0 max(10px, env(safe-area-inset-left));
     pointer-events: none;
   }
 
@@ -5144,7 +5144,8 @@ button,input,textarea {
   }
 
   .page-game .g-felt {
-    inset: 0 10px;
+    inset: 0 max(10px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom))
+      max(10px, env(safe-area-inset-left));
     border-radius: 0 0 22px 22px;
   }
 
@@ -5165,24 +5166,24 @@ button,input,textarea {
   }
 
   .page-game .g-timer {
-    width: 38px;
-    height: 38px;
+    width: 44px;
+    height: 44px;
     font-size: 13px;
-    right: 16px;
-    bottom: 8px;
+    right: max(16px, env(safe-area-inset-right));
+    bottom: max(8px, env(safe-area-inset-bottom));
   }
 
   .page-game .g-rail {
     top: auto;
-    bottom: 142px;
-    left: 8px;
+    bottom: 156px;
+    left: max(8px, env(safe-area-inset-left));
     flex-direction: row;
     gap: 6px;
   }
 
   .page-game .rail-btn {
-    width: 30px;
-    height: 30px;
+    width: 36px;
+    height: 36px;
     border-radius: 10px;
   }
 
@@ -5199,22 +5200,31 @@ button,input,textarea {
 
   .page-game .hand.single {
     height: 78px;
-    padding: 8px 10px 2px;
+    padding: 8px max(10px, env(safe-area-inset-right)) 2px max(10px, env(safe-area-inset-left));
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
   }
 
   .page-game .hand.single .card {
     width: 46px;
     height: 66px;
+    /* 单张热区不小于 44px：重叠时最多压到 2px 覆盖，其余交给横向滚动 */
+    margin-left: max(-2px, min(0px, var(--step, 0px)));
+  }
+
+  .page-game .hand.single.picking .card {
+    margin-left: 0;
   }
 
   .page-game .g-actions {
-    padding: 2px 12px 6px;
+    padding: 2px max(12px, env(safe-area-inset-right))
+      max(6px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
     gap: 8px;
   }
 
   .page-game .g-actions .btn-primary,
   .page-game .g-actions .btn-ghost {
-    height: 34px;
+    height: 44px;
     font-size: 13px;
   }
 }
@@ -5322,7 +5332,8 @@ button,input,textarea {
   }
 
   .page:not(.page-game) {
-    padding: 0 clamp(16px, 2.4vw, 40px) 16px;
+    padding: 0 max(clamp(16px, 2.4vw, 40px), env(safe-area-inset-right))
+      max(16px, env(safe-area-inset-bottom)) max(clamp(16px, 2.4vw, 40px), env(safe-area-inset-left));
   }
 
   .page:not(.page-game) .topbar,
