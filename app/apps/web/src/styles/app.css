@@ -5290,3 +5290,194 @@ button,input,textarea {
     transform: rotate(90deg);
   }
 }
+
+/* =========================================================
+   非牌桌页面横屏宽版：桌面 ≥900 或 手机横屏
+   —— 去掉 390 窄框与两侧留黑，内容按两栏/多栏铺开
+   ========================================================= */
+@media (min-width: 900px), (orientation: landscape) and (max-height: 540px) and (max-width: 1000px) {
+  .stage,
+  .app-stage {
+    padding: 0;
+    gap: 0;
+  }
+
+  .phone:has(.page) {
+    width: 100vw;
+    height: 100vh;
+    border-radius: 0;
+    box-shadow: none;
+    margin: 0;
+    transform: none;
+  }
+
+  .phone:has(.page)::after,
+  .phone:has(.page) .notch,
+  .phone:has(.page) .statusbar {
+    display: none;
+  }
+
+  .phone:has(.page) .viewport {
+    top: 0;
+  }
+
+  .page:not(.page-game) {
+    padding: 0 clamp(16px, 2.4vw, 40px) 16px;
+  }
+
+  .page:not(.page-game) .topbar,
+  .page:not(.page-game) .room-meta,
+  .page:not(.page-game) .seg-tabs,
+  .page:not(.page-game) .scroll {
+    width: 100%;
+    max-width: 1180px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  .page:not(.page-game) .scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    padding-bottom: 8px;
+  }
+
+  /* ---- 首页：品牌横跨，难度+单机卡并排，战绩通栏 ---- */
+  .page-home .home-scroll {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    align-content: center;
+    gap: 14px clamp(18px, 2.4vw, 36px);
+  }
+
+  .page-home .brand-row,
+  .page-home .stat-card,
+  .page-home .section-title,
+  .page-home .recent-list,
+  .page-home .home-tip {
+    flex: 1 1 100%;
+  }
+
+  .page-home .solo-level {
+    flex: 1 1 260px;
+    margin-bottom: 0;
+    align-self: center;
+  }
+
+  .page-home .mode-card {
+    flex: 1 1 420px;
+    min-height: 168px;
+  }
+
+  .page-home .mode-card.multi {
+    flex: 1 1 360px;
+  }
+
+  .page-home .join-row {
+    flex: 1 1 320px;
+    align-self: center;
+  }
+
+  .page-home .recent-list {
+    max-height: none;
+  }
+
+  /* ---- 建房 / 加入房号 ---- */
+  .page-create .create-scroll {
+    columns: 2;
+    column-gap: clamp(24px, 3vw, 48px);
+  }
+
+  .page-create .create-scroll > * {
+    break-inside: avoid;
+  }
+
+  /* ---- 房间 / 座位 ---- */
+  .page-room .table-stage {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  .page-room .room-bottom {
+    max-width: 460px;
+    margin-left: auto;
+    width: 100%;
+  }
+
+  /* ---- 我的 ---- */
+  .page-me .me-scroll {
+    columns: 2;
+    column-gap: clamp(24px, 3vw, 48px);
+  }
+
+  .page-me .me-scroll > * {
+    break-inside: avoid;
+  }
+
+  /* ---- 单局/总结算：左名次、右标题与操作 ---- */
+  .page-summary .summary-scroll {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    grid-template-rows: auto auto auto;
+    grid-template-areas:
+      'ranks head'
+      'ranks actions'
+      'ranks print';
+    align-content: start;
+    gap: 12px clamp(24px, 3vw, 44px);
+  }
+
+  .page-summary .summary-head {
+    grid-area: head;
+  }
+
+  .page-summary .rank-list {
+    grid-area: ranks;
+  }
+
+  .page-summary .summary-actions {
+    grid-area: actions;
+    align-self: start;
+  }
+
+  .page-summary .fine-print {
+    grid-area: print;
+    align-self: start;
+  }
+
+  /* ---- 记分与历史：左场次列表、右单场明细 ---- */
+  .page-score .score-scroll .tab-pane > div:has(.history-list) {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    gap: 10px clamp(22px, 2.6vw, 40px);
+    align-items: start;
+  }
+
+  .page-score .score-scroll .tab-pane > div:has(.history-list) .history-list {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .page-score .score-scroll .tab-pane > div:has(.history-list) .history-detail {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .page-score .score-scroll .tab-pane > div:has(.history-list) .score-empty {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  /* 宽版下弹层不再贴底窄条，居中成一个面板 */
+  .phone:has(.page) .sheet {
+    left: 50%;
+    right: auto;
+    width: min(620px, 78vw);
+    transform: translate(-50%, 102%);
+  }
+
+  .phone:has(.page) .sheet.show {
+    transform: translate(-50%, 0);
+  }
+}
